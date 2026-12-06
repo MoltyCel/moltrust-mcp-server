@@ -2099,3 +2099,109 @@ class TestSessionKeyIsolation:
         args, kwargs = mock_client.http.post.call_args
         assert args[0] == "/identity/register"
         assert kwargs["headers"].get("X-API-Key") == "validkey"
+
+
+# --- mt_endorse_agent: Ed25519-only and hybrid (Ed25519 + ML-DSA-65) proofs ---
+
+_ED25519_PROOF = {
+    "type": "Ed25519Signature2020",
+    "created": "2026-12-06T10:00:00Z",
+    "verificationMethod": "did:web:api.moltrust.ch#key-ed25519",
+    "proofPurpose": "assertionMethod",
+    "canonicalizationAlgorithm": "JCS",
+    "proofValue": "ab" * 64,
+}
+_DILITHIUM_PROOF = {
+    "type": "DilithiumSignature2026",
+    "created": "2026-12-06T10:00:00Z",
+    "verificationMethod": "did:web:api.moltrust.ch#key-dilithium",
+    "proofPurpose": "assertionMethod",
+    "canonicalizationAlgorithm": "JCS",
+    "proofValue": "cd" * 3309,
+}
+
+
+def _endorsement_vc(proof):
+    vc = {
+        "id": "urn:uuid:12345",
+        "type": ["VerifiableCredential", "SkillEndorsementCredential"],
+        "issuer": "did:web:api.moltrust.ch",
+        "issuanceDate": "2026-12-06T10:00:00Z",
+        "expirationDate": "2027-03-06T10:00:00Z",
+        "credentialSubject": {
+            "id": "did:moltrust:d34ed796a4dc4698",
+            "skill": "python",
+            "evidenceHash": "sha256:" + "a" * 64,
+            "vertical": "skill",
+        },
+    }
+    if proof is not _MISSING:
+        vc["proof"] = proof
+    return vc
+
+
+_MISSING = object()
+
+
+async def _endorse(mock_client, vc):
+    mock_client.http.post = AsyncMock(return_value=make_response(200, vc))
+    return await mcp._tool_manager._tools["mt_endorse_agent"].fn(
+        endorser_api_key="mt_test_key",
+        endorsed_did="did:moltrust:d34ed796a4dc4698",
+        skill="python",
+        evidence_hash="sha256:" + "a" * 64,
+        evidence_timestamp="2026-12-06T10:00:00Z",
+        vertical="skill",
+        ctx=make_ctx(mock_client),
+    )
+
+
+@pytest.mark.asyncio
+async def test_endorse_agent_ed25519_only_proof_output_unchanged(mock_client):
+    result = await _endorse(mock_client, _endorsement_vc(_ED25519_PROOF))
+    assert "Proof: Ed25519Signature2020" in result
+    assert "Proof types:" not in result
+
+
+@pytest.mark.asyncio
+async def test_endorse_agent_hybrid_proof_lists_both_types(mock_client):
+    # Dilithium first on purpose: the primary proof is chosen by exact type,
+    # not by position.
+    result = await _endorse(
+        mock_client, _endorsement_vc([_DILITHIUM_PROOF, _ED25519_PROOF])
+    )
+    assert "SkillEndorsementCredential Issued" in result
+    assert "Proof: Ed25519Signature2020" in result
+    assert "Proof types: DilithiumSignature2026, Ed25519Signature2020" in result
+
+
+@pytest.mark.parametrize(
+    "proof",
+    [_MISSING, None, "garbage", 42, [], ["x", 1, None]],
+    ids=["missing", "null", "string", "int", "empty-list", "list-of-non-dicts"],
+)
+@pytest.mark.asyncio
+async def test_endorse_agent_malformed_proof_does_not_crash(mock_client, proof):
+    result = await _endorse(mock_client, _endorsement_vc(proof))
+    assert "SkillEndorsementCredential Issued" in result
+    assert "Proof: ?" in result
+
+
+@pytest.mark.asyncio
+async def test_endorse_agent_data_integrity_proof_does_not_crash(mock_client):
+    proof = {
+        "type": "DataIntegrityProof",
+        "cryptosuite": "eddsa-jcs-2022",
+        "proofValue": "z3abc",
+    }
+    result = await _endorse(mock_client, _endorsement_vc(proof))
+    assert "Proof: DataIntegrityProof" in result
+
+
+def test_primary_proof_uses_exact_type_match():
+    from moltrust_mcp_server.server import _primary_proof
+
+    lookalike = {"type": "Ed25519Signature2020-legacy"}
+    assert _primary_proof([lookalike, _ED25519_PROOF]) is _ED25519_PROOF
+    assert _primary_proof([lookalike]) is lookalike
+    assert _primary_proof([]) is None
