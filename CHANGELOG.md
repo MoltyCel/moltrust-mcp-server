@@ -1,5 +1,22 @@
 # Changelog — moltrust-mcp-server
 
+## Unreleased
+
+`mt_endorse_agent` accepts a credential that carries more than one proof.
+
+- **Hybrid proofs.** A hybrid credential (Ed25519 + ML-DSA-65, issued only on
+  request) carries `proof` as a list of two proof objects. The tool raised
+  `AttributeError: 'list' object has no attribute 'get'` on such a credential,
+  after the endorsement had already been issued. `proof` is now read as a list
+  in both forms. The `Proof:` line names the `Ed25519Signature2020` proof (exact
+  type match, otherwise the first entry); a new `Proof types:` line lists every
+  proof type when there is more than one.
+- **Ed25519-only credentials behave as before.** The output is unchanged.
+- A missing or malformed `proof` prints `Proof: ?` instead of raising.
+- No other place in `server.py` reads `proof`.
+
+No tool was added, removed or renamed, and no tool call changed.
+
 ## 1.3.1
 
 The registry record carries an icon.

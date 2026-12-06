@@ -143,6 +143,30 @@ def _fmt(data: dict) -> str:
     return json.dumps(data, indent=2)
 
 
+# A credential's `proof` is a single object for an Ed25519-only credential and a
+# list for a hybrid credential (Ed25519 + ML-DSA-65, issued only on request).
+# Both forms are normalised to a list of proof objects here; anything else, or
+# a missing proof, yields an empty list.
+_PRIMARY_PROOF_TYPE = "Ed25519Signature2020"
+
+
+def _proof_entries(vc: object) -> "list[dict]":
+    proof = vc.get("proof") if isinstance(vc, dict) else None
+    if isinstance(proof, dict):
+        return [proof]
+    if isinstance(proof, list):
+        return [p for p in proof if isinstance(p, dict)]
+    return []
+
+
+def _primary_proof(proofs: "list[dict]") -> "dict | None":
+    """The Ed25519Signature2020 proof (exact type match), else the first entry."""
+    for p in proofs:
+        if p.get("type") == _PRIMARY_PROOF_TYPE:
+            return p
+    return proofs[0] if proofs else None
+
+
 # What a client may run without asking its user. Every tool carries one of
 # these, and tests/test_tool_annotations.py fails on a tool that carries none.
 #
@@ -2398,7 +2422,8 @@ async def mt_endorse_agent(
         return f"Error {resp.status_code}: {resp.text}"
     vc = resp.json()
     subj = vc.get("credentialSubject", {})
-    proof = vc.get("proof", {})
+    proofs = _proof_entries(vc)
+    primary = _primary_proof(proofs)
     lines = [
         "SkillEndorsementCredential Issued",
         "",
@@ -2411,8 +2436,12 @@ async def mt_endorse_agent(
         f"Evidence: {subj.get('evidenceHash', '?')}",
         f"Issued: {vc.get('issuanceDate', '?')}",
         f"Expires: {vc.get('expirationDate', '?')}",
-        f"Proof: {proof.get('type', '?')}",
+        f"Proof: {primary.get('type', '?') if primary else '?'}",
     ]
+    if len(proofs) > 1:
+        lines.append(
+            f"Proof types: {', '.join(str(p.get('type', '?')) for p in proofs)}"
+        )
     return "\n".join(lines)
 
 
