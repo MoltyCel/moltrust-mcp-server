@@ -1,6 +1,8 @@
 # Changelog — moltrust-mcp-server
 
-## Unreleased
+## 1.3.2
+
+Released 2026-12-06.
 
 `mt_endorse_agent` accepts a credential that carries more than one proof.
 
