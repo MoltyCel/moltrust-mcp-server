@@ -1,5 +1,27 @@
 # Changelog — moltrust-mcp-server
 
+## 1.3.3
+
+Not tagged yet; the tag is the release. 1.3.2 was not tagged either, so the
+next tag carries both.
+
+The tools that read a DID or a wallet name the next step (ops ADOPT-6-NUDGE).
+
+- **Watch instead of polling.** `moltrust_verify` and `mt_get_trust_score` say
+  in their descriptions that the key's own DID can be watched for free:
+  `POST /caep/subscriptions` with `X-API-Key` reports trust score, credential
+  and revocation changes by signed webhook or `GET /caep/changes`.
+  When the API marks a repeated lookup with `X-MolTrust-Hint: watch`, the tool
+  output ends with that hint. Without the header the output is unchanged.
+- **MoltGuard free tier.** `moltguard_score`, `moltguard_detail`,
+  `moltguard_sybil` and `moltguard_market` send the configured API key as
+  `X-API-Key`, one of the identities MoltGuard's free tier accepts (10 calls
+  per identity and UTC month). Without a key no header is sent. A 402 with a
+  `freeTier` block is shown as the calls left, the reset time, how to prove an
+  identity and the free attestation URL instead of the raw body.
+
+No tool was added, removed or renamed.
+
 ## 1.3.2
 
 Released 2026-12-06.
