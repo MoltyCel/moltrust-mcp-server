@@ -187,13 +187,15 @@ def _guard_error(resp) -> str:
     if resp.status_code == 402:
         try:
             block = resp.json().get("freeTier")
-        except Exception:
+        except (ValueError, AttributeError):
             block = None
         if isinstance(block, dict):
             lines = [
                 "Payment required (x402, USDC on Base).",
-                f"Free calls left this month: {block.get('remaining_free')} "
-                f"(status: {block.get('status')}, resets {block.get('reset_at')})",
+                (
+                    f"Free calls left this month: {block.get('remaining_free')} "
+                    f"(status: {block.get('status')}, resets {block.get('reset_at')})"
+                ),
             ]
             if block.get("how"):
                 lines.append(f"Free tier: {block['how']}")
