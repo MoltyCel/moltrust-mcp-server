@@ -143,6 +143,68 @@ def _fmt(data: dict) -> str:
     return json.dumps(data, indent=2)
 
 
+# Change subscriptions (POST /caep/subscriptions) watch the API key's own DID
+# and report trust score, credential and revocation changes. Agents that ask
+# for the same DID every day are told so in the tool text and, once the API
+# marks a repeated lookup with `X-MolTrust-Hint: watch`, in the tool output.
+WATCH_DOCS_URL = "https://moltrust.ch/developers.html#change-subscriptions"
+_WATCH_HINT_LINE = (
+    "Hint: this DID was looked up repeatedly today. If it is your own DID, "
+    "subscribe instead of polling: POST https://api.moltrust.ch/caep/subscriptions "
+    "with X-API-Key (free, webhook or GET /caep/changes). " + WATCH_DOCS_URL
+)
+
+
+def _watch_hint_lines(resp) -> "list[str]":
+    """The API's watch hint, if the response carries one. Read from the
+    header only; the verdict in the body is never touched by it."""
+    try:
+        hint = resp.headers.get("x-moltrust-hint", "")
+    except AttributeError:
+        return []
+    if not isinstance(hint, str):
+        return []
+    if "watch" in [h.strip().lower() for h in hint.split(",")]:
+        return ["", _WATCH_HINT_LINE]
+    return []
+
+
+def _guard_headers(ctx) -> dict[str, str]:
+    """X-API-Key for the MoltGuard read routes, only when a key is configured.
+
+    A registered agent's key is one of the identities MoltGuard's free tier
+    accepts (10 calls per identity and UTC month). Without a key nothing is
+    sent, so the call stays the anonymous one it was before.
+    """
+    key = _session_api_key(ctx)
+    return {"X-API-Key": key} if key else {}
+
+
+def _guard_error(resp) -> str:
+    """Error text for a MoltGuard read route. A 402 names the free tier
+    (`freeTier` in the body) before the raw answer, so the caller sees the
+    next step instead of a payment blob."""
+    if resp.status_code == 402:
+        try:
+            block = resp.json().get("freeTier")
+        except (ValueError, AttributeError):
+            block = None
+        if isinstance(block, dict):
+            lines = [
+                "Payment required (x402, USDC on Base).",
+                (
+                    f"Free calls left this month: {block.get('remaining_free')} "
+                    f"(status: {block.get('status')}, resets {block.get('reset_at')})"
+                ),
+            ]
+            if block.get("how"):
+                lines.append(f"Free tier: {block['how']}")
+            if block.get("attestation_url"):
+                lines.append(f"Attestation (free): {block['attestation_url']}")
+            return "\n".join(lines)
+    return f"Error {resp.status_code}: {resp.text}"
+
+
 # A credential's `proof` is a single object for an Ed25519-only credential and a
 # list for a hybrid credential (Ed25519 + ML-DSA-65, issued only on request).
 # Both forms are normalised to a list of proof objects here; anything else, or
@@ -353,6 +415,12 @@ async def moltrust_verify(
 
     Checks whether the DID is registered and returns verification status
     along with the agent's trust card (reputation, credentials, blockchain anchor).
+    Free, no API key needed.
+
+    Checking your own DID every day? Subscribe instead of polling:
+    POST /caep/subscriptions with your X-API-Key (free) reports trust score,
+    credential and revocation changes of the key's own DID by signed webhook
+    or GET /caep/changes. https://moltrust.ch/developers.html#change-subscriptions
 
     Args:
         did: Decentralised identifier (e.g. "did:moltrust:a1b2c3d4e5f60718")
@@ -376,10 +444,12 @@ async def moltrust_verify(
     v = verify_resp.json()
     verified = v.get("verified", False)
 
+    hint = _watch_hint_lines(verify_resp)
+
     # A withheld answer never falls through to "not found" below.
     withheld = _withheld_lines(v, subject="Verified")
     if withheld:
-        return "\n".join([f"DID:      {did}", *withheld])
+        return "\n".join([f"DID:      {did}", *withheld, *hint])
 
     lines = [
         f"DID:      {did}",
@@ -404,6 +474,7 @@ async def moltrust_verify(
     elif not verified:
         lines.append("Agent not found in MolTrust registry.")
 
+    lines.extend(hint)
     return "\n".join(lines)
 
 
@@ -1105,13 +1176,20 @@ async def moltguard_score(
     Analyzes on-chain activity, ERC-8004 registration, USDC balance,
     counterparty diversity, and MolTrust credentials to produce a 0-100 score.
 
+    Priced via x402 (USDC on Base). Free tier: 10 calls per identity and
+    UTC month. With a MolTrust API key of a registered agent in the server
+    config, this tool sends the key and the call is free while calls remain;
+    a 402 names the calls left and how to prove an identity otherwise.
+
     Args:
         address: Base (EVM) wallet address (0x...)
     """
     client = _client(ctx)
-    resp = await client.http.get(f"{GUARD_PREFIX}/api/agent/score/{address}")
+    resp = await client.http.get(
+        f"{GUARD_PREFIX}/api/agent/score/{address}", headers=_guard_headers(ctx)
+    )
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        return _guard_error(resp)
     data = resp.json()
     lines = [
         f"Agent Trust Score: {data['score']}/100",
@@ -1135,13 +1213,20 @@ async def moltguard_detail(
     Returns full scoring breakdown, wallet history from Blockscout,
     ERC-8004 registration, MolTrust DID cross-reference, and Sybil indicators.
 
+    Priced via x402 (USDC on Base). Free tier: 10 calls per identity and
+    UTC month. With a MolTrust API key of a registered agent in the server
+    config, this tool sends the key and the call is free while calls remain;
+    a 402 names the calls left and how to prove an identity otherwise.
+
     Args:
         address: Base (EVM) wallet address (0x...)
     """
     client = _client(ctx)
-    resp = await client.http.get(f"{GUARD_PREFIX}/api/agent/detail/{address}")
+    resp = await client.http.get(
+        f"{GUARD_PREFIX}/api/agent/detail/{address}", headers=_guard_headers(ctx)
+    )
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        return _guard_error(resp)
     return _fmt(resp.json())
 
 
@@ -1157,13 +1242,20 @@ async def moltguard_sybil(
     Also traces funding clusters — if the funder sent ETH to many wallets,
     it indicates a Sybil ring.
 
+    Priced via x402 (USDC on Base). Free tier: 10 calls per identity and
+    UTC month. With a MolTrust API key of a registered agent in the server
+    config, this tool sends the key and the call is free while calls remain;
+    a 402 names the calls left and how to prove an identity otherwise.
+
     Args:
         address: Base (EVM) wallet address (0x...)
     """
     client = _client(ctx)
-    resp = await client.http.get(f"{GUARD_PREFIX}/api/sybil/scan/{address}")
+    resp = await client.http.get(
+        f"{GUARD_PREFIX}/api/sybil/scan/{address}", headers=_guard_headers(ctx)
+    )
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        return _guard_error(resp)
     data = resp.json()
     lines = [
         f"Sybil Score: {data['sybilScore']} ({data['confidence']} confidence)",
@@ -1197,13 +1289,20 @@ async def moltguard_market(
     Analyzes volume spikes, price-volume divergence, liquidity ratios,
     and outcome price spreads to detect potential manipulation.
 
+    Priced via x402 (USDC on Base). Free tier: 10 calls per identity and
+    UTC month. With a MolTrust API key of a registered agent in the server
+    config, this tool sends the key and the call is free while calls remain;
+    a 402 names the calls left and how to prove an identity otherwise.
+
     Args:
         market_id: Polymarket market/condition ID
     """
     client = _client(ctx)
-    resp = await client.http.get(f"{GUARD_PREFIX}/api/market/check/{market_id}")
+    resp = await client.http.get(
+        f"{GUARD_PREFIX}/api/market/check/{market_id}", headers=_guard_headers(ctx)
+    )
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        return _guard_error(resp)
     data = resp.json()
     lines = [
         f"Anomaly Score: {data['anomalyScore']}/100",
@@ -2460,7 +2559,12 @@ async def mt_get_trust_score(
     Score combines direct endorsements, propagated trust from endorsers,
     cross-vertical credential bonus, and interaction proof activity.
     Returns null/withheld if fewer than 3 independent endorsers (non-seed).
-    Seed agents get their base score directly.
+    Seed agents get their base score directly. Free, no API key needed.
+
+    Watching your own score? Subscribe instead of polling: POST
+    /caep/subscriptions with your X-API-Key (free) reports a score step of
+    at least 1.0, a grade change or a withheld flip of the key's own DID.
+    https://moltrust.ch/developers.html#change-subscriptions
 
     Args:
         did: DID of the agent to score (e.g. "did:moltrust:a1b2c3d4e5f67890")
@@ -2511,6 +2615,7 @@ async def mt_get_trust_score(
             f"Computed At: {data.get('computed_at', '?')}",
             f"Cache Valid Until: {data.get('cache_valid_until', '?')}",
         ]
+    lines.extend(_watch_hint_lines(resp))
     return "\n".join(lines)
 
 
