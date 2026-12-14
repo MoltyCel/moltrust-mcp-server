@@ -25,6 +25,13 @@
   "websiteUrl": "https://moltrust.ch/for-agents.html",
   "icons": [
     {
+      "src": "https://moltrust.ch/img/moltrust-logo.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "1024x1024"
+      ]
+    },
+    {
       "src": "https://moltrust.ch/favicon-32x32.png",
       "mimeType": "image/png",
       "sizes": [
