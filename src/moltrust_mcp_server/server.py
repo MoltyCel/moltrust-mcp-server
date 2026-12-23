@@ -1894,8 +1894,6 @@ async def mt_prediction_link(
         f"Prediction Score: {data.get('predictionScore', 0)}/100",
         f"Total Bets: {data.get('totalBets', 0)}",
     ]
-    if data.get("wins") is not None:
-        lines.append(f"Record: {data['wins']}W / {data.get('losses', 0)}L")
     if data.get("totalVolume"):
         lines.append(f"Volume: ${data['totalVolume']:,.2f} USDC")
     if data.get("netPnl") is not None:
@@ -1918,8 +1916,8 @@ async def mt_prediction_wallet(
 ) -> str:
     """Get prediction market profile and track record for a wallet.
 
-    Returns the prediction score (0-100), win/loss record, volume, ROI,
-    score breakdown, and recent market events.
+    Returns the prediction score (0-100) with its breakdown (ROI, volume,
+    sample size, recency), number of bets, volume, net P&L and recent events.
 
     Args:
         address: Prediction market wallet address (0x-prefixed, 42 chars)
@@ -1941,11 +1939,9 @@ async def mt_prediction_wallet(
     bd = data.get("scoreBreakdown", {})
     if bd:
         lines.append(
-            f"  Breakdown: WinRate={bd.get('winRate', 0)} "
-            f"ROI={bd.get('roi', 0)} Volume={bd.get('volume', 0)} "
+            f"  Breakdown: ROI={bd.get('roi', 0)} Volume={bd.get('volume', 0)} "
             f"Sample={bd.get('sampleSize', 0)} Recency={bd.get('recency', 0)}"
         )
-    lines.append(f"Record: {data.get('wins', 0)}W / {data.get('losses', 0)}L")
     lines.append(f"Total Bets: {data.get('totalBets', 0)}")
     if data.get("totalVolume"):
         lines.append(f"Volume: ${data['totalVolume']:,.2f} USDC")
@@ -1959,11 +1955,11 @@ async def mt_prediction_wallet(
     if events:
         lines.append(f"\nRecent Events ({len(events)}):")
         for e in events[:10]:
-            q = e.get("question", e.get("marketId", "?"))
-            pos = e.get("position", "?")
+            market = e.get("marketId") or "?"
+            pos = e.get("position") or "?"
             amt = e.get("amountIn")
             amt_str = f" ${amt:,.2f}" if amt else ""
-            lines.append(f"  {q[:60]} | {pos}{amt_str}")
+            lines.append(f"  {market[:66]} | {pos}{amt_str}")
     return "\n".join(lines)
 
 
@@ -1977,7 +1973,7 @@ async def mt_prediction_leaderboard(
     """Get the prediction market leaderboard — top wallets by prediction score.
 
     Returns wallets ranked by their composite prediction score,
-    which factors in win rate, ROI, volume, sample size, and recency.
+    which factors in ROI, volume, sample size, and recency.
 
     Args:
         limit: Number of entries to return (default 20, max 100)
@@ -2000,15 +1996,13 @@ async def mt_prediction_leaderboard(
         addr = e.get("address", "?")
         short = addr[:6] + "..." + addr[-4:] if len(addr) > 12 else addr
         score = e.get("predictionScore", 0)
-        wins = e.get("wins", 0)
-        losses = e.get("losses", 0)
         vol = e.get("totalVolume", 0)
         pnl = e.get("netPnl", 0)
         did = e.get("did")
         did_str = f" ({did})" if did else ""
         lines.append(
             f"#{rank} {short}{did_str}  "
-            f"Score:{score}  {wins}W/{losses}L  "
+            f"Score:{score}  "
             f"Vol:${vol:,.0f}  P&L:${pnl:+,.0f}"
         )
     return "\n".join(lines)
