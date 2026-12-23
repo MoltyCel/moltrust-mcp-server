@@ -221,6 +221,16 @@ def _proof_entries(vc: object) -> "list[dict]":
     return []
 
 
+# The API issues credentials in the W3C data model v2 (validFrom, validUntil).
+# Older ones carry the v1 names, and both can still be presented.
+def _vc_issued(vc: dict) -> str:
+    return vc.get("validFrom") or vc.get("issuanceDate") or "?"
+
+
+def _vc_expires(vc: dict) -> str:
+    return vc.get("validUntil") or vc.get("expirationDate") or "?"
+
+
 def _primary_proof(proofs: "list[dict]") -> "dict | None":
     """The Ed25519Signature2020 proof (exact type match), else the first entry."""
     for p in proofs:
@@ -397,7 +407,7 @@ async def moltrust_register(
         lines.append("")
         lines.append(f"Credential issued: {', '.join(cred.get('type', []))}")
         lines.append(f"Issuer:    {cred.get('issuer')}")
-        lines.append(f"Expires:   {cred.get('expirationDate')}")
+        lines.append(f"Expires:   {_vc_expires(cred)}")
 
     return "\n".join(lines)
 
@@ -637,8 +647,8 @@ async def moltrust_credential(
             f"Type:    {', '.join(cred.get('type', []))}",
             f"Issuer:  {cred.get('issuer')}",
             f"Subject: {subject.get('id')}",
-            f"Issued:  {cred.get('issuanceDate')}",
-            f"Expires: {cred.get('expirationDate')}",
+            f"Issued:  {_vc_issued(cred)}",
+            f"Expires: {_vc_expires(cred)}",
         ]
         if rep:
             lines.append(
@@ -2569,8 +2579,8 @@ async def mt_endorse_agent(
         f"Skill: {subj.get('skill', '?')}",
         f"Vertical: {subj.get('vertical', '?')}",
         f"Evidence: {subj.get('evidenceHash', '?')}",
-        f"Issued: {vc.get('issuanceDate', '?')}",
-        f"Expires: {vc.get('expirationDate', '?')}",
+        f"Issued: {_vc_issued(vc)}",
+        f"Expires: {_vc_expires(vc)}",
         f"Proof: {primary.get('type', '?') if primary else '?'}",
     ]
     if len(proofs) > 1:
@@ -3022,7 +3032,7 @@ async def mt_issue_music_credential(
         f"Rights: {rights}\n"
         f"Track Hash: {prov.get('trackHash')}\n"
         f"EU AI Act: {prov.get('euAiActCompliance')}\n"
-        f"Issued: {data.get('issuanceDate')}\n"
+        f"Issued: {_vc_issued(data)}\n"
         f"Anchor TX: {anchor.get('anchorTx', 'pending')}\n"
         f"Anchor Block: {anchor.get('anchorBlock', 'pending')}"
     )
@@ -3064,7 +3074,7 @@ async def mt_verify_music_credential(
             f"Human Oversight: {track.get('humanOversight')}",
             f"Rights: {track.get('rights')}",
             f"Genre: {track.get('genre')}",
-            f"Issued: {cred.get('issuanceDate')}",
+            f"Issued: {_vc_issued(cred)}",
             f"Anchored: {data.get('anchored')}",
             f"Anchor TX: {anchor.get('anchorTx', 'N/A')}",
         ]
