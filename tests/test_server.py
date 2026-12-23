@@ -1,6 +1,7 @@
 """Tests for moltrust-mcp-server."""
 
 import json
+import re
 import pytest
 import httpx
 from unittest.mock import AsyncMock, MagicMock
@@ -2099,6 +2100,24 @@ class TestSessionKeyIsolation:
         args, kwargs = mock_client.http.post.call_args
         assert args[0] == "/identity/register"
         assert kwargs["headers"].get("X-API-Key") == "validkey"
+
+    @pytest.mark.asyncio
+    async def test_no_key_message_names_the_registration_call(self, mock_client):
+        """Until 2026-12-23 the message sent the caller to https://api.moltrust.ch,
+        which answers 404. It names the call that returns a key: method and path."""
+        result = await mcp._tool_manager._tools["moltrust_register"].fn(
+            display_name="x", platform="test", ctx=make_ctx(mock_client, api_key=None))
+        assert re.findall(r"(?:(\w+) )?(https?://[^\s,;)]+)", result) == [
+            ("POST", "https://api.moltrust.ch/identity/register-usage")]
+
+    @pytest.mark.asyncio
+    async def test_no_key_message_does_not_invite_a_key_in_the_url(self, mock_client):
+        """The server reads the key from X-API-Key or a Bearer header only; a key
+        in the query string is ignored and ends up in access logs on the way."""
+        result = await mcp._tool_manager._tools["moltrust_register"].fn(
+            display_name="x", platform="test", ctx=make_ctx(mock_client, api_key=None))
+        assert "api_key=" not in result
+        assert "X-API-Key" in result and "Bearer" in result
 
 
 # --- mt_endorse_agent: Ed25519-only and hybrid (Ed25519 + ML-DSA-65) proofs ---
