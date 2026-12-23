@@ -1,5 +1,16 @@
 # Changelog — moltrust-mcp-server
 
+## Unreleased
+
+The prediction tools print only what the route answers (#39).
+
+- **No win/loss record.** `mt_prediction_wallet` printed "Record: 0W / 0L" and
+  `mt_prediction_leaderboard` "0W/0L" for every wallet, although the API returns
+  no such count. Both are gone, and so is `WinRate` in the score breakdown.
+- **Recent events name the market id.** An event without a market id prints `?`.
+
+No tool was added, removed or renamed, and no tool call changed.
+
 ## 1.3.3
 
 Not tagged yet; the tag is the release. 1.3.2 was not tagged either, so the
