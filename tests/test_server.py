@@ -1113,8 +1113,6 @@ class TestMtPrediction:
                     "platform": "polymarket",
                     "predictionScore": 72,
                     "totalBets": 48,
-                    "wins": 31,
-                    "losses": 17,
                     "totalVolume": 25430.50,
                     "netPnl": 3210.75,
                     "synced": True,
@@ -1128,7 +1126,7 @@ class TestMtPrediction:
         )
         assert "Wallet linked" in result
         assert "72/100" in result
-        assert "31W" in result
+        assert "Total Bets: 48" in result
         assert "25,430.50" in result
         assert "Synced: Yes" in result
 
@@ -1181,14 +1179,11 @@ class TestMtPrediction:
                     "platform": "polymarket",
                     "predictionScore": 85,
                     "scoreBreakdown": {
-                        "winRate": 90,
                         "roi": 75,
                         "volume": 80,
                         "sampleSize": 95,
                         "recency": 100,
                     },
-                    "wins": 42,
-                    "losses": 8,
                     "totalBets": 50,
                     "totalVolume": 102500.00,
                     "netPnl": 18200.50,
@@ -1196,12 +1191,12 @@ class TestMtPrediction:
                     "lastSynced": "2026-03-06T12:00:00Z",
                     "recentEvents": [
                         {
-                            "question": "Will BTC reach $100k by June 2026?",
+                            "marketId": "0x" + "12" * 32,
                             "position": "YES",
                             "amountIn": 500.0,
                         },
                         {
-                            "question": "Will ETH merge succeed?",
+                            "marketId": "0x" + "34" * 32,
                             "position": "NO",
                             "amountIn": 250.0,
                         },
@@ -1215,10 +1210,10 @@ class TestMtPrediction:
             ctx=ctx,
         )
         assert "85/100" in result
-        assert "WinRate=90" in result
-        assert "42W" in result
+        assert "ROI=75" in result
+        assert "Total Bets: 50" in result
         assert "did:moltrust:abc123def4567890" in result
-        assert "BTC" in result
+        assert "0x" + "12" * 32 + " | YES $500.00" in result
 
     @pytest.mark.asyncio
     async def test_prediction_wallet_not_found(self, mock_client):
@@ -1248,8 +1243,6 @@ class TestMtPrediction:
                             "rank": 1,
                             "address": "0xaaaa1111bbbb2222cccc3333dddd4444eeee5555",
                             "predictionScore": 95,
-                            "wins": 60,
-                            "losses": 5,
                             "totalVolume": 500000,
                             "netPnl": 80000,
                         },
@@ -1257,8 +1250,6 @@ class TestMtPrediction:
                             "rank": 2,
                             "address": "0xbbbb2222cccc3333dddd4444eeee5555ffff6666",
                             "predictionScore": 88,
-                            "wins": 45,
-                            "losses": 10,
                             "totalVolume": 250000,
                             "netPnl": 42000,
                         },
@@ -1298,8 +1289,6 @@ class TestMtPrediction:
                             "rank": 1,
                             "address": "0xaaaa1111bbbb2222cccc3333dddd4444eeee5555",
                             "predictionScore": 90,
-                            "wins": 50,
-                            "losses": 10,
                             "totalVolume": 300000,
                             "netPnl": 50000,
                         },
@@ -1327,8 +1316,6 @@ class TestMtPrediction:
                     "platform": "polymarket",
                     "predictionScore": 65,
                     "totalBets": 30,
-                    "wins": 18,
-                    "losses": 12,
                     "linked_did": "did:moltrust:a1b2c3d4e5f60718",
                     "synced": True,
                 },
