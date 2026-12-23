@@ -336,7 +336,7 @@ def _withheld_lines(
     return lines
 
 
-@mcp.tool(annotations=_MONEY)
+@mcp.tool(title="Register an agent", annotations=_MONEY)
 async def moltrust_register(
     display_name: Annotated[
         str,
@@ -354,6 +354,7 @@ async def moltrust_register(
 
     Creates a decentralised identity (DID), issues a W3C Verifiable Credential,
     and anchors the agent on the Base blockchain.
+    Needs your MolTrust API key (X-API-Key header of the connection).
 
     Args:
         display_name: Agent name (1-64 chars, alphanumeric/dash/underscore/dot/space)
@@ -401,7 +402,7 @@ async def moltrust_register(
     return "\n".join(lines)
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Verify an agent by DID", annotations=_READ)
 async def moltrust_verify(
     did: Annotated[
         str,
@@ -463,7 +464,7 @@ async def moltrust_verify(
             [
                 f"Name:     {card.get('name', '?')}",
                 f"Platform: {card.get('platform', '?')}",
-                f"Score:    {trust.get('score', 0)}/5 ({trust.get('totalRatings', 0)} ratings)",
+                f"Score:    {trust.get('score', 0)}/100 ({trust.get('totalRatings', 0)} ratings)",
                 f"On-chain: {'Yes' if trust.get('baseAnchor') else 'No'}",
             ]
         )
@@ -478,7 +479,7 @@ async def moltrust_verify(
     return "\n".join(lines)
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Read an agent's ratings", annotations=_READ)
 async def moltrust_reputation(
     did: Annotated[
         str,
@@ -517,7 +518,7 @@ async def moltrust_reputation(
     return f"DID: {did}\nScore: {score}/5\nTotal ratings: {total}"
 
 
-@mcp.tool(annotations=_MONEY)
+@mcp.tool(title="Rate an agent", annotations=_MONEY)
 async def moltrust_rate(
     from_did: Annotated[
         str,
@@ -538,7 +539,8 @@ async def moltrust_rate(
 ) -> str:
     """Rate another AI agent (1-5 stars).
 
-    Submit a trust rating from one agent to another.
+    Submit a trust rating from one agent to another. Costs 1 credit.
+    Needs your MolTrust API key (X-API-Key header of the connection).
 
     Args:
         from_did: Your agent's DID (the rater)
@@ -572,7 +574,7 @@ async def moltrust_rate(
     )
 
 
-@mcp.tool(annotations=_MONEY)
+@mcp.tool(title="Issue or verify a credential", annotations=_MONEY)
 async def moltrust_credential(
     action: Annotated[str, Field(description='Either "issue" or "verify"')],
     subject_did: Annotated[
@@ -596,6 +598,10 @@ async def moltrust_credential(
     ctx: Context[ServerSession, MolTrustClient] | None = None,
 ) -> str:
     """Issue or verify a W3C Verifiable Credential.
+
+    "verify" is free without a key and answers Valid: Yes or No with the issuer.
+    "issue" costs 2 credits, the first one per agent is free, and it needs your
+    MolTrust API key (X-API-Key header of the connection).
 
     Args:
         action: Either "issue" or "verify"
@@ -678,7 +684,7 @@ async def moltrust_credential(
         return 'Error: action must be "issue" or "verify".'
 
 
-@mcp.tool(annotations=_MONEY)
+@mcp.tool(title="Credits: balance, prices, transfer", annotations=_MONEY)
 async def moltrust_credits(
     action: Annotated[
         str,
@@ -849,7 +855,7 @@ async def moltrust_credits(
         )
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Credits: how to pay in USDC", annotations=_READ)
 async def moltrust_deposit_info(
     ctx: Context[ServerSession, MolTrustClient] | None = None,
 ) -> str:
@@ -883,7 +889,7 @@ async def moltrust_deposit_info(
     return "\n".join(lines)
 
 
-@mcp.tool(annotations=_MONEY_IDEMPOTENT)
+@mcp.tool(title="Credits: claim a USDC deposit", annotations=_MONEY_IDEMPOTENT)
 async def moltrust_claim_deposit(
     tx_hash: Annotated[
         str, Field(description="Base blockchain transaction hash (0x...)")
@@ -901,6 +907,7 @@ async def moltrust_claim_deposit(
     After sending USDC to the MolTrust wallet on Base (L2),
     submit the transaction hash to receive credits.
     1 USDC = 100 credits, verified on-chain.
+    Needs your MolTrust API key (X-API-Key header of the connection).
 
     Args:
         tx_hash: Base blockchain transaction hash (0x...)
@@ -948,7 +955,7 @@ async def moltrust_claim_deposit(
     )
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Network statistics", annotations=_READ)
 async def moltrust_stats(
     ctx: Context[ServerSession, MolTrustClient] | None = None,
 ) -> str:
@@ -972,7 +979,7 @@ async def moltrust_stats(
     return "\n".join(lines)
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Credits: list your deposits", annotations=_READ)
 async def moltrust_deposit_history(
     did: Annotated[
         str, Field(description="The agent's DID, e.g. did:moltrust:a1b2c3d4e5f60718")
@@ -980,6 +987,7 @@ async def moltrust_deposit_history(
     ctx: Context[ServerSession, MolTrustClient] | None = None,
 ) -> str:
     """Get USDC deposit history for an agent.
+    Needs your MolTrust API key (X-API-Key header of the connection).
 
     Args:
         did: The agent's DID
@@ -1024,7 +1032,7 @@ async def moltrust_deposit_history(
     return "\n".join(lines)
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Look up an ERC-8004 agent", annotations=_READ)
 async def moltrust_erc8004(
     action: Annotated[
         str, Field(description='One of "card", "resolve", or "well-known"')
@@ -1166,7 +1174,7 @@ async def moltrust_erc8004(
 # ---------------------------------------------------------------------------
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Wallet trust score", annotations=_READ)
 async def moltguard_score(
     address: Annotated[str, Field(description="Base (EVM) wallet address (0x...)")],
     ctx: Context[ServerSession, MolTrustClient] | None = None,
@@ -1203,7 +1211,7 @@ async def moltguard_score(
     return "\n".join(lines)
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Wallet trust report", annotations=_READ)
 async def moltguard_detail(
     address: Annotated[str, Field(description="Base (EVM) wallet address (0x...)")],
     ctx: Context[ServerSession, MolTrustClient] | None = None,
@@ -1230,7 +1238,7 @@ async def moltguard_detail(
     return _fmt(resp.json())
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Wallet Sybil scan", annotations=_READ)
 async def moltguard_sybil(
     address: Annotated[str, Field(description="Base (EVM) wallet address (0x...)")],
     ctx: Context[ServerSession, MolTrustClient] | None = None,
@@ -1279,7 +1287,7 @@ async def moltguard_sybil(
     return "\n".join(lines)
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Prediction market integrity check", annotations=_READ)
 async def moltguard_market(
     market_id: Annotated[str, Field(description="Polymarket market/condition ID")],
     ctx: Context[ServerSession, MolTrustClient] | None = None,
@@ -1317,7 +1325,7 @@ async def moltguard_market(
     return "\n".join(lines)
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Prediction market anomalies", annotations=_READ)
 async def moltguard_feed(
     ctx: Context[ServerSession, MolTrustClient] | None = None,
 ) -> str:
@@ -1341,7 +1349,7 @@ async def moltguard_feed(
     return "\n".join(lines)
 
 
-@mcp.tool(annotations=_MONEY)
+@mcp.tool(title="Wallet credential: issue (x402)", annotations=_MONEY)
 async def moltguard_credential_issue(
     address: Annotated[str, Field(description="Base (EVM) wallet address (0x...)")],
     ctx: Context[ServerSession, MolTrustClient] | None = None,
@@ -1350,7 +1358,9 @@ async def moltguard_credential_issue(
 
     The credential contains the agent's trust score, Sybil score,
     ERC-8004 registration status, and MolTrust verification status.
-    It is cryptographically signed with Ed25519 (JWS).
+    It is cryptographically signed with Ed25519 (JWS). Price: 0.02 USDC (x402).
+    This tool sends no payment: the answer is HTTP 402 with the price and the
+    address. Pay and issue over the REST route the answer names.
 
     Args:
         address: Base (EVM) wallet address (0x...)
@@ -1365,7 +1375,7 @@ async def moltguard_credential_issue(
     return _fmt(resp.json())
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Wallet credential: verify", annotations=_READ)
 async def moltguard_credential_verify(
     jws: Annotated[
         str,
@@ -1400,7 +1410,7 @@ async def moltguard_credential_verify(
 # ---------------------------------------------------------------------------
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Shopping: service info", annotations=_READ)
 async def mt_shopping_info(
     ctx: Context[ServerSession, MolTrustClient] | None = None,
 ) -> str:
@@ -1416,7 +1426,7 @@ async def mt_shopping_info(
     return _fmt(resp.json())
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Shopping: verify a purchase", annotations=_READ)
 async def mt_shopping_verify(
     credential_jws: Annotated[
         str, Field(description="JWS compact serialization of the BuyerAgentCredential")
@@ -1473,7 +1483,7 @@ async def mt_shopping_verify(
     return "\n".join(lines)
 
 
-@mcp.tool(annotations=_MONEY)
+@mcp.tool(title="Shopping: issue a credential (x402)", annotations=_MONEY)
 async def mt_shopping_issue_vc(
     agent_did: Annotated[
         str,
@@ -1504,6 +1514,9 @@ async def mt_shopping_issue_vc(
 
     Creates a cryptographically signed credential that authorizes an AI agent
     to make purchases on behalf of a human, with enforced spend limits.
+    Price: 5 USDC (x402).
+    This tool sends no payment: the answer is HTTP 402 with the price and the
+    address. Pay and issue over the REST route the answer names.
 
     Args:
         agent_did: DID of the shopping agent (e.g. "did:moltrust:agent123")
@@ -1547,7 +1560,7 @@ async def mt_shopping_issue_vc(
 # ---------------------------------------------------------------------------
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Travel: service info", annotations=_READ)
 async def mt_travel_info(
     ctx: Context[ServerSession, MolTrustClient] | None = None,
 ) -> str:
@@ -1563,7 +1576,7 @@ async def mt_travel_info(
     return _fmt(resp.json())
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Travel: verify a booking", annotations=_READ)
 async def mt_travel_verify(
     agent_did: Annotated[
         str, Field(description='DID of the booking agent (e.g. "did:base:0x...")')
@@ -1630,7 +1643,7 @@ async def mt_travel_verify(
     return "\n".join(lines)
 
 
-@mcp.tool(annotations=_MONEY)
+@mcp.tool(title="Travel: issue a credential (x402)", annotations=_MONEY)
 async def mt_travel_issue_vc(
     agent_did: Annotated[
         str, Field(description='DID of the travel agent (e.g. "did:base:0x...")')
@@ -1661,7 +1674,9 @@ async def mt_travel_issue_vc(
 
     Creates a cryptographically signed credential that authorizes an AI agent
     to book travel on behalf of a principal (company/human), with enforced
-    segment permissions and spend limits.
+    segment permissions and spend limits. Price: 5 USDC (x402).
+    This tool sends no payment: the answer is HTTP 402 with the price and the
+    address. Pay and issue over the REST route the answer names.
 
     Args:
         agent_did: DID of the travel agent (e.g. "did:base:0x...")
@@ -1708,7 +1723,7 @@ async def mt_travel_issue_vc(
 # ---------------------------------------------------------------------------
 
 
-@mcp.tool(annotations=_FREE_WRITE_IDEMPOTENT)
+@mcp.tool(title="Skill: security audit", annotations=_FREE_WRITE_IDEMPOTENT)
 async def mt_skill_audit(
     github_url: Annotated[
         str,
@@ -1757,7 +1772,7 @@ async def mt_skill_audit(
     return "\n".join(lines)
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Skill: verify by hash", annotations=_READ)
 async def mt_skill_verify(
     skill_hash: Annotated[
         str, Field(description='Canonical skill hash (e.g. "sha256:a1b2c3...")')
@@ -1792,7 +1807,7 @@ async def mt_skill_verify(
     return f"NOT VERIFIED: {data.get('message', 'No credential found')}"
 
 
-@mcp.tool(annotations=_MONEY)
+@mcp.tool(title="Skill: issue a credential (x402)", annotations=_MONEY)
 async def mt_skill_issue_vc(
     author_did: Annotated[
         str, Field(description='DID of the skill author (e.g. "did:base:0x...")')
@@ -1806,7 +1821,9 @@ async def mt_skill_issue_vc(
 
     Fetches SKILL.md, runs security audit, and if score >= 70, issues a
     W3C Verifiable Credential signed with Ed25519 (JWS compact serialization).
-    Requires x402 payment ($5 USDC) when paywall is active.
+    Price: 5 USDC (x402).
+    This tool sends no payment: the answer is HTTP 402 with the price and the
+    address. Pay and issue over the REST route the answer names.
 
     Args:
         author_did: DID of the skill author (e.g. "did:base:0x...")
@@ -1843,7 +1860,7 @@ async def mt_skill_issue_vc(
 # ---------------------------------------------------------------------------
 
 
-@mcp.tool(annotations=_FREE_WRITE_IDEMPOTENT)
+@mcp.tool(title="Prediction: link a wallet", annotations=_FREE_WRITE_IDEMPOTENT)
 async def mt_prediction_link(
     address: Annotated[
         str,
@@ -1908,7 +1925,7 @@ async def mt_prediction_link(
     return "\n".join(lines)
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Prediction: wallet profile", annotations=_READ)
 async def mt_prediction_wallet(
     address: Annotated[
         str,
@@ -1967,7 +1984,7 @@ async def mt_prediction_wallet(
     return "\n".join(lines)
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Prediction: leaderboard", annotations=_READ)
 async def mt_prediction_leaderboard(
     limit: Annotated[
         int, Field(description="Number of entries to return (default 20, max 100)")
@@ -2019,7 +2036,7 @@ async def mt_prediction_leaderboard(
 # ---------------------------------------------------------------------------
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Salesguard: verify a product", annotations=_READ)
 async def mt_salesguard_verify(
     product_id: Annotated[
         str, Field(description='Product identifier (e.g. "AIRMAX-90-WHITE-43")')
@@ -2060,7 +2077,7 @@ async def mt_salesguard_verify(
     return "\n".join(lines)
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Salesguard: verify a reseller", annotations=_READ)
 async def mt_salesguard_reseller(
     reseller_did: Annotated[
         str, Field(description='Reseller DID (e.g. "did:web:sneakerstore.com")')
@@ -2101,7 +2118,7 @@ async def mt_salesguard_reseller(
     return "\n".join(lines)
 
 
-@mcp.tool(annotations=_FREE_WRITE)
+@mcp.tool(title="Salesguard: register a brand", annotations=_FREE_WRITE)
 async def mt_salesguard_register(
     name: Annotated[str, Field(description='Brand name (e.g. "Nike", "Adidas")')],
     domain: Annotated[str, Field(description='Brand domain (e.g. "nike.com")')],
@@ -2155,7 +2172,7 @@ async def mt_salesguard_register(
 # ---------------------------------------------------------------------------
 
 
-@mcp.tool(annotations=_MONEY_IDEMPOTENT)
+@mcp.tool(title="Fantasy: commit a lineup", annotations=_MONEY_IDEMPOTENT)
 async def mt_fantasy_commit(
     agent_did: Annotated[
         str, Field(description='Agent DID (e.g. "did:moltrust:a1b2c3d4e5f67890")')
@@ -2201,6 +2218,8 @@ async def mt_fantasy_commit(
 
     Creates a FantasyLineupCredential (W3C VC) proving the lineup was
     locked before contest start. The commitment hash is tamper-proof.
+    Costs 1 credit.
+    Needs your MolTrust API key (X-API-Key header of the connection).
 
     Args:
         agent_did: Agent DID (e.g. "did:moltrust:a1b2c3d4e5f67890")
@@ -2265,7 +2284,7 @@ async def mt_fantasy_commit(
     return "\n".join(lines)
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Fantasy: verify a lineup", annotations=_READ)
 async def mt_fantasy_verify(
     commitment_hash: Annotated[
         str, Field(description="The 64-char SHA-256 commitment hash")
@@ -2331,7 +2350,7 @@ async def mt_fantasy_verify(
     return "\n".join(lines)
 
 
-@mcp.tool(annotations=_MONEY)
+@mcp.tool(title="Fantasy: your lineup history", annotations=_MONEY)
 async def mt_fantasy_history(
     did: Annotated[
         str, Field(description='Agent DID (e.g. "did:moltrust:a1b2c3d4e5f67890")')
@@ -2342,6 +2361,8 @@ async def mt_fantasy_history(
 
     Returns ITM rate, ROI, projection accuracy, and recent lineups
     for the specified agent DID.
+    Costs 1 credit.
+    Needs your MolTrust API key (X-API-Key header of the connection).
 
     Args:
         did: Agent DID (e.g. "did:moltrust:a1b2c3d4e5f67890")
@@ -2392,11 +2413,8 @@ async def mt_fantasy_history(
 # ---------------------------------------------------------------------------
 
 
-@mcp.tool(annotations=_FREE_WRITE)
+@mcp.tool(title="Record an interaction proof", annotations=_FREE_WRITE)
 async def mt_create_interaction_proof(
-    api_key: Annotated[
-        str, Field(description="MolTrust API key of the agent creating the proof")
-    ],
     agent_a: Annotated[
         str, Field(description="DID of the first agent in the interaction")
     ],
@@ -2412,22 +2430,33 @@ async def mt_create_interaction_proof(
     outcome: Annotated[
         str, Field(description="Outcome of the interaction: success or failure")
     ] = "success",
+    api_key: Annotated[
+        str,
+        Field(
+            description="Optional and best left out: the key of the connection (X-API-Key) is used. An argument ends up in the conversation."
+        ),
+    ] = "",
     ctx: Context[ServerSession, MolTrustClient] | None = None,
 ) -> str:
     """Create an interaction proof before issuing a SkillEndorsementCredential.
 
     Returns evidence_hash and base_tx_hash anchored on Base L2.
     Required before calling mt_endorse_agent. Valid for 72 hours.
+    Both agents record the same interaction, each with its own key.
+    Needs your MolTrust API key (X-API-Key header of the connection).
 
     Args:
-        api_key: MolTrust API key of the agent creating the proof
         agent_a: DID of the first agent in the interaction
         agent_b: DID of the second agent in the interaction
         interaction_type: Type of interaction (e.g. skill_verification, purchase, prediction)
         outcome: Outcome of the interaction: success or failure
+        api_key: Optional; the key of the connection is used
     """
     assert ctx is not None
     client = _client(ctx)
+    api_key = api_key or _session_api_key(ctx) or ""
+    if not api_key:
+        return _no_key_message()
     from datetime import datetime, timezone
 
     payload = {
@@ -2458,11 +2487,8 @@ async def mt_create_interaction_proof(
     return "\n".join(lines)
 
 
-@mcp.tool(annotations=_FREE_WRITE_IDEMPOTENT)
+@mcp.tool(title="Endorse an agent's skill", annotations=_FREE_WRITE_IDEMPOTENT)
 async def mt_endorse_agent(
-    endorser_api_key: Annotated[
-        str, Field(description="MolTrust API key of the endorsing agent")
-    ],
     endorsed_did: Annotated[
         str,
         Field(
@@ -2488,6 +2514,12 @@ async def mt_endorse_agent(
             description="MolTrust vertical (skill, shopping, travel, prediction, salesguard, sports, core)"
         ),
     ],
+    endorser_api_key: Annotated[
+        str,
+        Field(
+            description="Optional and best left out: the key of the connection (X-API-Key) is used. An argument ends up in the conversation."
+        ),
+    ] = "",
     ctx: Context[ServerSession, MolTrustClient] | None = None,
 ) -> str:
     """Issue a W3C SkillEndorsementCredential for another agent.
@@ -2495,17 +2527,21 @@ async def mt_endorse_agent(
     Requires a valid evidence_hash from mt_create_interaction_proof
     (max 72h old). Self-endorsement is rejected.
     Contributes to the endorsed agent's Trust Score.
+    Needs your MolTrust API key (X-API-Key header of the connection).
 
     Args:
-        endorser_api_key: MolTrust API key of the endorsing agent
         endorsed_did: DID of the agent to endorse
         skill: Skill being endorsed (python, javascript, security, prediction, trading, data_analysis, api_integration, smart_contracts, nlp, computer_vision, general)
         evidence_hash: SHA-256 hash from mt_create_interaction_proof (sha256:...)
         evidence_timestamp: ISO 8601 timestamp from mt_create_interaction_proof
         vertical: MolTrust vertical (skill, shopping, travel, prediction, salesguard, sports, core)
+        endorser_api_key: Optional; the key of the connection is used
     """
     assert ctx is not None
     client = _client(ctx)
+    endorser_api_key = endorser_api_key or _session_api_key(ctx) or ""
+    if not endorser_api_key:
+        return _no_key_message()
     resp = await client.http.post(
         "/skill/endorse",
         json={
@@ -2544,7 +2580,7 @@ async def mt_endorse_agent(
     return "\n".join(lines)
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Agent trust score", annotations=_READ)
 async def mt_get_trust_score(
     did: Annotated[
         str,
@@ -2619,7 +2655,7 @@ async def mt_get_trust_score(
     return "\n".join(lines)
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Trust graph of an agent", annotations=_READ)
 async def mt_get_swarm_graph(
     did: Annotated[
         str,
@@ -2668,7 +2704,7 @@ async def mt_get_swarm_graph(
     return "\n".join(lines)
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Trust network statistics", annotations=_READ)
 async def mt_get_swarm_stats(
     ctx: Context[ServerSession, MolTrustClient] | None = None,
 ) -> str:
@@ -2704,7 +2740,7 @@ async def mt_get_swarm_stats(
     return "\n".join(lines)
 
 
-@mcp.tool(annotations=_FREE_WRITE_IDEMPOTENT)
+@mcp.tool(title="Register a seed agent (admin)", annotations=_FREE_WRITE_IDEMPOTENT)
 async def mt_register_seed(
     did: Annotated[
         str,
@@ -2756,7 +2792,7 @@ async def mt_register_seed(
 # ---------------------------------------------------------------------------
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Badge: full status", annotations=_READ)
 async def mt_get_badge(
     did: Annotated[
         str,
@@ -2821,7 +2857,7 @@ async def mt_get_badge(
     )
 
 
-@mcp.tool(annotations=_MONEY)
+@mcp.tool(title="Badge: issue", annotations=_MONEY)
 async def mt_issue_badge(
     did: Annotated[
         str,
@@ -2870,7 +2906,7 @@ async def mt_issue_badge(
     )
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Badge: yes or no", annotations=_READ)
 async def mt_check_badge(
     did: Annotated[
         str,
@@ -2882,7 +2918,8 @@ async def mt_check_badge(
 ) -> str:
     """Quick check: is this agent badge-verified by MolTrust?
 
-    Returns a simple yes/no with tier and expiry info.
+    Answers yes with the tier, no, or withheld when the agent has too few
+    endorsements for a score. mt_get_badge has the details. Free, no API key.
 
     Args:
         did: The DID of the agent to check
@@ -2892,16 +2929,21 @@ async def mt_check_badge(
         return _problem
     assert ctx is not None
     client = _client(ctx)
-    resp = await client.http.get(f"/identity/badge/check/{did}")
+    resp = await client.http.get(f"/identity/badge/{did}")
     if resp.status_code != 200:
         return f"Error: {resp.status_code} — {resp.text[:200]}"
     data = resp.json()
-    if data.get("verified"):
-        return (
-            f"Verified: YES\n"
-            f"Tier: {data.get('tier')}\n"
-            f"Expires in: {data.get('expires_in_days')} days"
-        )
+    withheld = _withheld_lines(
+        data,
+        subject="Verified",
+        default_reason="the agent's trust score is withheld, so no tier can be issued",
+    )
+    if withheld:
+        return "\n".join(withheld)
+    # `verified` alone says that the DID is registered and not revoked. A badge
+    # needs a tier as well.
+    if data.get("verified") and data.get("tier") not in (None, "", "none"):
+        return f"Verified: YES\nTier: {data['tier']}"
     return "Verified: NO"
 
 
@@ -2910,7 +2952,7 @@ async def mt_check_badge(
 # ---------------------------------------------------------------------------
 
 
-@mcp.tool(annotations=_MONEY)
+@mcp.tool(title="Music: issue a credential", annotations=_MONEY)
 async def mt_issue_music_credential(
     agent_did: Annotated[
         str, Field(description='DID of the agent/creator (e.g. "did:moltrust:abc123")')
@@ -2938,7 +2980,8 @@ async def mt_issue_music_credential(
     Creates a W3C Verifiable Credential proving the provenance of an
     AI-generated music track — which tool created it, whether a human
     was involved, and what rights apply. Anchored on Base L2.
-    EU AI Act Article 50(2) compliant.
+    EU AI Act Article 50(2) compliant. The key has to belong to agent_did.
+    Needs your MolTrust API key (X-API-Key header of the connection).
 
     Args:
         agent_did: DID of the agent/creator (e.g. "did:moltrust:abc123")
@@ -2951,6 +2994,8 @@ async def mt_issue_music_credential(
         isrc: Optional ISRC code (ISO 3901)
     """
     client = _client(ctx)
+    if not _session_api_key(ctx):
+        return _no_key_message()
     body = {
         "agent_did": agent_did,
         "tool": tool,
@@ -2961,7 +3006,9 @@ async def mt_issue_music_credential(
         "genre": genre or None,
         "isrc": isrc or None,
     }
-    resp = await client.http.post("/music/credential/issue", json=body)
+    resp = await client.http.post(
+        "/music/credential/issue", json=body, headers=_auth_headers(ctx)
+    )
     if resp.status_code != 200:
         return f"Error {resp.status_code}: {resp.text}"
     data = resp.json()
@@ -2981,7 +3028,7 @@ async def mt_issue_music_credential(
     )
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Music: verify a credential", annotations=_READ)
 async def mt_verify_music_credential(
     credential_id: Annotated[str, Field(description="UUID of the music credential")],
     ctx: Context[ServerSession, MolTrustClient] | None = None,
@@ -3025,7 +3072,7 @@ async def mt_verify_music_credential(
     return "\n".join(lines)
 
 
-@mcp.tool(annotations=_READ)
+@mcp.tool(title="Music: provenance of a track", annotations=_READ)
 async def mt_get_track_provenance(
     credential_id: Annotated[str, Field(description="UUID of the music credential")],
     ctx: Context[ServerSession, MolTrustClient] | None = None,

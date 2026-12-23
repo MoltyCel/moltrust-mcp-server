@@ -1,5 +1,20 @@
 # Changelog — moltrust-mcp-server
 
+## Unreleased
+
+- `mt_issue_music_credential` sends the API key of the connection. The route has
+  required one, so every call answered 401.
+- `mt_check_badge` reads `/identity/badge/{did}`; the route it called before does
+  not exist. The answer no longer has an `Expires in` line, because identity
+  badges do not expire.
+- `moltrust_verify` prints the trust score as `/100`, the scale it is on.
+- `mt_create_interaction_proof` and `mt_endorse_agent` take the API key of the
+  connection. `api_key` and `endorser_api_key` still work and are optional.
+- Every tool has a title. Descriptions name the key, the price in credits, and
+  the four tools behind an x402 payment that send none.
+
+No tool was added, removed or renamed.
+
 ## 1.3.3
 
 Not tagged yet; the tag is the release. 1.3.2 was not tagged either, so the
