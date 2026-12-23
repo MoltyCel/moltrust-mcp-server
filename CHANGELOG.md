@@ -1,5 +1,16 @@
 # Changelog — moltrust-mcp-server
 
+## Unreleased
+
+The answer to a tool call without an API key says how to get one (#41).
+
+- It names `POST https://api.moltrust.ch/identity/register-usage`, which returns
+  a DID and a free API key. Until now it named `https://api.moltrust.ch`, which
+  answers 404.
+- It names the headers the server reads, `X-API-Key` and
+  `Authorization: Bearer`, and no longer offers `?api_key=…`, which the server
+  does not read.
+
 ## 1.3.3
 
 Not tagged yet; the tag is the release. 1.3.2 was not tagged either, so the
