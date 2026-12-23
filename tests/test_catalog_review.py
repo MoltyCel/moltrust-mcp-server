@@ -161,3 +161,26 @@ async def test_interaction_proof_without_any_key_names_the_way_to_one(mock_clien
     )
     assert "No MolTrust API key" in out
     mock_client.http.post.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "dates",
+    [
+        {"validFrom": "2026-12-23T00:00:00Z", "validUntil": "2027-12-23T00:00:00Z"},
+        {"issuanceDate": "2026-12-23T00:00:00Z", "expirationDate": "2027-12-23T00:00:00Z"},
+    ],
+    ids=["v2", "v1"],
+)
+async def test_an_issued_credential_shows_its_dates(mock_client, dates):  # noqa: F811
+    """The API sends the v2 names; the tools read the v1 names and printed None."""
+    cred = {"type": ["VerifiableCredential"], "credentialSubject": {"id": DID}, **dates}
+    mock_client.http.post = AsyncMock(return_value=make_response(200, cred))
+    ctx = make_ctx(mock_client)
+    out = await tool("moltrust_credential")(action="issue", subject_did=DID, ctx=ctx)
+    head = out.split("Full credential:")[0]
+    assert "Issued:  2026-12-23" in head and "Expires: 2027-12-23" in head
+
+    registered = {"did": DID, "status": "registered", "credential": cred}
+    mock_client.http.post = AsyncMock(return_value=make_response(200, registered))
+    out = await tool("moltrust_register")(display_name="a", platform="test", ctx=ctx)
+    assert "Expires:   2027-12-23" in out
