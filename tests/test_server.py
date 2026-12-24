@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 from moltrust_mcp_server.server import (
     mcp,
+    HolderProof,
     MolTrustClient,
 )
 
@@ -1326,6 +1327,8 @@ class TestMtPrediction:
         result = await mcp._tool_manager._tools["mt_prediction_link"].fn(
             address="0xabcdef1234567890abcdef1234567890abcdef12",
             did="did:moltrust:a1b2c3d4e5f60718",
+            wallet_signature="0x" + "1f" * 65,
+            proof=HolderProof(nonce="5e" * 32, signatureB64url="c2ln"),
             ctx=ctx,
         )
         assert "did:moltrust:a1b2c3d4e5f60718" in result
