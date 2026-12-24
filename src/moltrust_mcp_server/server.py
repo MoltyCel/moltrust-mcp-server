@@ -1881,15 +1881,14 @@ async def _prediction_link_challenge(
             f"Nonce: {nonce}",
             f"Expires: {challenge.get('expires_at', '?')}",
             "",
-            "1. wallet_signature: the wallet signs this text with personal_sign "
-            "(EIP-191). It is shown as a JSON string, \\n is a line break:",
+            "1. wallet_signature: the wallet signs this text with personal_sign (EIP-191).",
+            "It is shown as a JSON string, \\n is a line break:",
             json.dumps(text),
-            "2. proof: the Ed25519 key registered for the DID signs the "
-            "hex-decoded nonce bytes. Pass "
-            '{"nonce": "<nonce>", "signatureB64url": "<signature>"}.',
+            "2. proof: the Ed25519 key registered for the DID signs the hex-decoded nonce.",
+            'Pass {"nonce": "<nonce>", "signatureB64url": "<signature>"}.',
             "",
-            "Then call mt_prediction_link again with the same address and did, "
-            "plus both values. Sign outside this chat and never paste a private key.",
+            "Then call mt_prediction_link again with the same address and did plus both.",
+            "Sign outside this chat and never paste a private key.",
         ]
     )
 
