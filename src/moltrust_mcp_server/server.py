@@ -229,6 +229,56 @@ def _primary_proof(proofs: "list[dict]") -> "dict | None":
     return proofs[0] if proofs else None
 
 
+class HolderProof(BaseModel):
+    """Proof that the caller holds the key registered for a DID."""
+
+    nonce: str = Field(description="Nonce this tool returned for the DID")
+    signatureB64url: str = Field(
+        description="Ed25519 signature over the hex-decoded nonce bytes, base64url"
+    )
+
+
+async def _prediction_link_challenge(
+    client: MolTrustClient, address: str, did: str
+) -> str:
+    """Fetch a challenge and say what the wallet and the DID key sign.
+
+    The text is the one MoltGuard checks (src/services/wallet-proof.ts).
+    """
+    resp = await client.http.get(f"{GUARD_PREFIX}/vc/challenge", params={"did": did})
+    if resp.status_code != 200:
+        return f"Error {resp.status_code}: {resp.text}"
+    challenge = resp.json()
+    nonce = challenge.get("nonce")
+    if not nonce:
+        return "Error: the challenge has no nonce"
+    text = "\n".join(
+        [
+            "MolTrust prediction wallet v1",
+            "action: link",
+            f"address: {address.lower()}",
+            f"did: {did}",
+            f"nonce: {nonce}",
+        ]
+    )
+    return "\n".join(
+        [
+            "Not linked yet: linking a DID needs two signatures over one nonce.",
+            f"Nonce: {nonce}",
+            f"Expires: {challenge.get('expires_at', '?')}",
+            "",
+            "1. wallet_signature: the wallet signs this text with personal_sign (EIP-191).",
+            "It is shown as a JSON string, \\n is a line break:",
+            json.dumps(text),
+            "2. proof: the Ed25519 key registered for the DID signs the hex-decoded nonce.",
+            'Pass {"nonce": "<nonce>", "signatureB64url": "<signature>"}.',
+            "",
+            "Then call mt_prediction_link again with the same address and did plus both.",
+            "Sign outside this chat and never paste a private key.",
+        ]
+    )
+
+
 # What a client may run without asking its user. Every tool carries one of
 # these, and tests/test_tool_annotations.py fails on a tool that carries none.
 #
@@ -1841,56 +1891,6 @@ async def mt_skill_issue_vc(
 # ---------------------------------------------------------------------------
 # MT Prediction Tools — Prediction Market Track Records
 # ---------------------------------------------------------------------------
-
-
-class HolderProof(BaseModel):
-    """Proof that the caller holds the key registered for a DID."""
-
-    nonce: str = Field(description="Nonce this tool returned for the DID")
-    signatureB64url: str = Field(
-        description="Ed25519 signature over the hex-decoded nonce bytes, base64url"
-    )
-
-
-async def _prediction_link_challenge(
-    client: MolTrustClient, address: str, did: str
-) -> str:
-    """Fetch a challenge and say what the wallet and the DID key sign.
-
-    The text is the one MoltGuard checks (src/services/wallet-proof.ts).
-    """
-    resp = await client.http.get(f"{GUARD_PREFIX}/vc/challenge", params={"did": did})
-    if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
-    challenge = resp.json()
-    nonce = challenge.get("nonce")
-    if not nonce:
-        return "Error: the challenge has no nonce"
-    text = "\n".join(
-        [
-            "MolTrust prediction wallet v1",
-            "action: link",
-            f"address: {address.lower()}",
-            f"did: {did}",
-            f"nonce: {nonce}",
-        ]
-    )
-    return "\n".join(
-        [
-            "Not linked yet: linking a DID needs two signatures over one nonce.",
-            f"Nonce: {nonce}",
-            f"Expires: {challenge.get('expires_at', '?')}",
-            "",
-            "1. wallet_signature: the wallet signs this text with personal_sign (EIP-191).",
-            "It is shown as a JSON string, \\n is a line break:",
-            json.dumps(text),
-            "2. proof: the Ed25519 key registered for the DID signs the hex-decoded nonce.",
-            'Pass {"nonce": "<nonce>", "signatureB64url": "<signature>"}.',
-            "",
-            "Then call mt_prediction_link again with the same address and did plus both.",
-            "Sign outside this chat and never paste a private key.",
-        ]
-    )
 
 
 @mcp.tool(annotations=_FREE_WRITE_IDEMPOTENT)
