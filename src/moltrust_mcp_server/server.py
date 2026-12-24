@@ -15,7 +15,7 @@ import httpx
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.session import ServerSession
 from mcp.types import ToolAnnotations
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from . import autoregister
 
@@ -1843,6 +1843,57 @@ async def mt_skill_issue_vc(
 # ---------------------------------------------------------------------------
 
 
+class HolderProof(BaseModel):
+    """Proof that the caller holds the key registered for a DID."""
+
+    nonce: str = Field(description="Nonce this tool returned for the DID")
+    signatureB64url: str = Field(
+        description="Ed25519 signature over the hex-decoded nonce bytes, base64url"
+    )
+
+
+async def _prediction_link_challenge(
+    client: MolTrustClient, address: str, did: str
+) -> str:
+    """Fetch a challenge and say what the wallet and the DID key sign.
+
+    The text is the one MoltGuard checks (src/services/wallet-proof.ts).
+    """
+    resp = await client.http.get(f"{GUARD_PREFIX}/vc/challenge", params={"did": did})
+    if resp.status_code != 200:
+        return f"Error {resp.status_code}: {resp.text}"
+    challenge = resp.json()
+    nonce = challenge.get("nonce")
+    if not nonce:
+        return "Error: the challenge has no nonce"
+    text = "\n".join(
+        [
+            "MolTrust prediction wallet v1",
+            "action: link",
+            f"address: {address.lower()}",
+            f"did: {did}",
+            f"nonce: {nonce}",
+        ]
+    )
+    return "\n".join(
+        [
+            "Not linked yet: linking a DID needs two signatures over one nonce.",
+            f"Nonce: {nonce}",
+            f"Expires: {challenge.get('expires_at', '?')}",
+            "",
+            "1. wallet_signature: the wallet signs this text with personal_sign "
+            "(EIP-191). It is shown as a JSON string, \\n is a line break:",
+            json.dumps(text),
+            "2. proof: the Ed25519 key registered for the DID signs the "
+            "hex-decoded nonce bytes. Pass "
+            '{"nonce": "<nonce>", "signatureB64url": "<signature>"}.',
+            "",
+            "Then call mt_prediction_link again with the same address and did, "
+            "plus both values. Sign outside this chat and never paste a private key.",
+        ]
+    )
+
+
 @mcp.tool(annotations=_FREE_WRITE_IDEMPOTENT)
 async def mt_prediction_link(
     address: Annotated[
@@ -1858,6 +1909,18 @@ async def mt_prediction_link(
             description='Optional MolTrust DID to link (e.g. "did:moltrust:a1b2c3d4e5f60718")'
         ),
     ] = "",
+    wallet_signature: Annotated[
+        str,
+        Field(
+            description="Only with did: the wallet's personal_sign signature (0x-prefixed, 65 bytes) over the text this tool returns"
+        ),
+    ] = "",
+    proof: Annotated[
+        HolderProof | None,
+        Field(
+            description="Only with did: signature over the same nonce by the key registered for the DID"
+        ),
+    ] = None,
     ctx: Context[ServerSession, MolTrustClient] | None = None,
 ) -> str:
     """Link a prediction market wallet and sync its track record.
@@ -1865,10 +1928,16 @@ async def mt_prediction_link(
     Fetches trade history from Polymarket, calculates a prediction score (0-100),
     and stores the wallet profile. Optionally links it to a MolTrust DID.
 
+    Linking a DID takes two calls. The first, with did alone, returns a nonce
+    and the text to sign, and links nothing. The second also carries
+    wallet_signature and proof. A nonce is valid for minutes and for one link.
+
     Args:
         address: Prediction market wallet address (0x-prefixed, 42 chars)
         platform: Platform name (default: "polymarket")
         did: Optional MolTrust DID to link (e.g. "did:moltrust:a1b2c3d4e5f60718")
+        wallet_signature: Only with did: the wallet's signature over the returned text
+        proof: Only with did: nonce and signature by the key registered for the DID
     """
     if did:
         _problem = _check_did(did)
@@ -1878,7 +1947,11 @@ async def mt_prediction_link(
     client = _client(ctx)
     body: dict = {"address": address, "platform": platform}
     if did:
+        if not wallet_signature or proof is None:
+            return await _prediction_link_challenge(client, address, did)
         body["did"] = did
+        body["walletSignature"] = wallet_signature
+        body["proof"] = proof.model_dump()
     resp = await client.http.post(
         f"{GUARD_PREFIX}/prediction/wallet-link",
         json=body,
