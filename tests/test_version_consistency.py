@@ -45,6 +45,14 @@ def test_the_changelog_has_an_entry_for_this_version():
     assert f"\n## {_pyproject_version()}\n" in changelog
 
 
+def test_no_changelog_entry_says_it_is_not_tagged():
+    """The entry ships inside the tag, so the sentence is false once anyone can
+    read it. 1.3.3 was released on 2026-12-14 and kept saying "Not tagged yet"."""
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    claims = re.findall(r"[^\n]*\b(?:not|un)[ -]?tagged\b[^\n]*", changelog, re.I)
+    assert claims == []
+
+
 # The registry caps a few fields and says so only at publish time. v1.2.3
 # reached PyPI and then failed `mcp-publisher validate` with
 # "expected length <= 100" on a 214-character description, which left the wheel
