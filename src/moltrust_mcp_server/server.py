@@ -522,11 +522,25 @@ async def moltrust_verify(
     if card_resp.status_code == 200:
         card = card_resp.json()
         trust = card.get("trust", {})
+        ratings = trust.get("totalRatings", 0)
+        # The card sends `score: null` with `withheld: true` and no reason. It
+        # withholds for one cause only, so the fallback names it.
+        score_lines = _withheld_lines(
+            trust,
+            subject="Score",
+            default_reason="fewer than 3 independent endorsers",
+        )
+        if score_lines:
+            score_lines.append(f"Ratings:  {ratings}")
+        elif trust.get("score") is None:
+            score_lines = ["Score:    not available", f"Ratings:  {ratings}"]
+        else:
+            score_lines = [f"Score:    {trust['score']}/100 ({ratings} ratings)"]
         lines.extend(
             [
                 f"Name:     {card.get('name', '?')}",
                 f"Platform: {card.get('platform', '?')}",
-                f"Score:    {trust.get('score', 0)}/100 ({trust.get('totalRatings', 0)} ratings)",
+                *score_lines,
                 f"On-chain: {'Yes' if trust.get('baseAnchor') else 'No'}",
             ]
         )
