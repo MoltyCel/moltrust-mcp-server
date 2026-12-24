@@ -1,6 +1,9 @@
 # Changelog — moltrust-mcp-server
 
-## Unreleased
+## 1.3.4
+
+Three fixes: what the prediction tools print, how a wallet is linked to a DID,
+and what a call without an API key answers.
 
 The prediction tools print only what the route answers (#39).
 
@@ -9,12 +12,29 @@ The prediction tools print only what the route answers (#39).
   no such count. Both are gone, and so is `WinRate` in the score breakdown.
 - **Recent events name the market id.** An event without a market id prints `?`.
 
-No tool was added, removed or renamed, and no tool call changed.
+`mt_prediction_link` binds a wallet to a DID again (#45).
+
+- With a `did` it takes `wallet_signature` and `proof` (`nonce`,
+  `signatureB64url`). Until now it sent the `did` alone, which the route has
+  answered with 401 since 2026-12-16.
+- A call with a `did` and without both proofs links nothing and returns the
+  challenge to sign. Without a `did` the tool works as before.
+
+The answer to a tool call without an API key says how to get one (#41).
+
+- It names `POST https://api.moltrust.ch/identity/register-usage`, which returns
+  a DID and a free API key. Until now it named `https://api.moltrust.ch`, which
+  answers 404.
+- It names the headers the server reads, `X-API-Key` and
+  `Authorization: Bearer`, and no longer offers `?api_key=…`, which the server
+  does not read.
+
+No tool was added, removed or renamed. The two parameters of
+`mt_prediction_link` are the only change to a tool call, and both are optional.
 
 ## 1.3.3
 
-Not tagged yet; the tag is the release. 1.3.2 was not tagged either, so the
-next tag carries both.
+Released 2026-12-14.
 
 The tools that read a DID or a wallet name the next step (ops ADOPT-6-NUDGE).
 
