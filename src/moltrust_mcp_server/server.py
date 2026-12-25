@@ -242,7 +242,11 @@ def _next_step(resp: httpx.Response, body: object) -> str:
             "moltrust_credits shows the balance."
         )
     if status == 403:
-        return f"use the API key that belongs to the DID in this call. {_SAME_AGAIN}"
+        return (
+            "send a valid MolTrust API key, and where the call names a DID the key "
+            "of that DID. POST https://api.moltrust.ch/identity/register-usage with "
+            f"an empty body returns a DID and a free API key. {_SAME_AGAIN}"
+        )
     if status == 404:
         return f"check the identifier. {_SAME_AGAIN}"
     if status == 409:
