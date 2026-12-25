@@ -10,12 +10,15 @@ can refuse with. A new tool has to be added to CALLS: the first test fails until
 it is.
 """
 
+import ast
+import inspect
 import json
 
 import httpx
 import pytest
 from mcp.shared.memory import create_connected_server_and_client_session
 
+from moltrust_mcp_server import server
 from moltrust_mcp_server.server import mcp
 
 DID = "did:moltrust:a1b2c3d4e5f60718"
@@ -396,3 +399,24 @@ async def test_a_route_that_is_switched_off_is_not_to_be_retried(api):
     api.status, api.body = 503, {"error": "temporarily_disabled", "message": "off"}
     is_error, text = await ask_once("mt_shopping_verify", CALLS["mt_shopping_verify"][0])
     assert is_error and "do not retry now" in text
+
+
+def test_no_branch_for_a_refused_status_returns_text():
+    """The calls above send one plain body, so a branch that looks for a certain
+    body is not reached by them: a 503 of the credential route came back as a
+    result that way. So the source is read as well. Inside an `if` on a status
+    code that is not a plain test for success, nothing is returned."""
+    success = {"resp.status_code == 200", "card_resp.status_code == 200"}
+    wrong = [
+        f"{fn.name}, line {ret.lineno}: {ast.unparse(branch.test)}"
+        for fn in ast.walk(ast.parse(inspect.getsource(server)))
+        if isinstance(fn, ast.AsyncFunctionDef)
+        for branch in ast.walk(fn)
+        if isinstance(branch, ast.If)
+        and "status_code" in ast.unparse(branch.test)
+        and ast.unparse(branch.test) not in success
+        for statement in branch.body
+        for ret in ast.walk(statement)
+        if isinstance(ret, ast.Return)
+    ]
+    assert wrong == []

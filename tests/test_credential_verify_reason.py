@@ -13,6 +13,7 @@ import pytest
 
 from moltrust_mcp_server.server import mcp
 
+from .conftest import refusal
 from .test_server import make_ctx, make_response, mock_client  # noqa: F401
 
 DID = "did:moltrust:aaaabbbbccccdddd"
@@ -65,8 +66,11 @@ async def test_a_reason_this_version_does_not_know_is_passed_on(verify):
 
 
 async def test_no_verdict_when_the_revocation_status_cannot_be_read(verify):
-    out = await verify(503, {"valid": None, "error": "revocation_status_unavailable"})
-    assert out.startswith("NO VERDICT") and "revocation_status_unavailable" in out, out
+    out = await refusal(
+        verify(503, {"valid": None, "error": "revocation_status_unavailable"})
+    )
+    assert "NO VERDICT" in out and "revocation_status_unavailable" in out, out
+    assert "Error 503" in out and "Next step: " in out, out
     assert "VALID" not in out
 
 
