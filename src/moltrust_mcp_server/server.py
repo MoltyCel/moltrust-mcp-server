@@ -13,6 +13,7 @@ from typing import Annotated
 
 import httpx
 from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.fastmcp.exceptions import ToolError
 from mcp.server.session import ServerSession
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
@@ -182,29 +183,109 @@ def _guard_headers(ctx) -> dict[str, str]:
     return {"X-API-Key": key} if key else {}
 
 
-def _guard_error(resp) -> str:
-    """Error text for a MoltGuard read route. A 402 names the free tier
-    (`freeTier` in the body) before the raw answer, so the caller sees the
-    next step instead of a payment blob."""
-    if resp.status_code == 402:
-        try:
-            block = resp.json().get("freeTier")
-        except (ValueError, AttributeError):
-            block = None
-        if isinstance(block, dict):
-            lines = [
-                "Payment required (x402, USDC on Base).",
-                (
-                    f"Free calls left this month: {block.get('remaining_free')} "
-                    f"(status: {block.get('status')}, resets {block.get('reset_at')})"
-                ),
-            ]
-            if block.get("how"):
-                lines.append(f"Free tier: {block['how']}")
-            if block.get("attestation_url"):
-                lines.append(f"Attestation (free): {block['attestation_url']}")
-            return "\n".join(lines)
-    return f"Error {resp.status_code}: {resp.text}"
+# A refusal has to be raised. FastMCP sets `isError` only then; a returned text is
+# a result, whatever it says. tests/test_refusals_are_errors.py holds every tool to it.
+_SAME_AGAIN = "Repeating the call unchanged gives the same answer."
+
+
+def _json_object(resp: httpx.Response) -> dict:
+    try:
+        body = resp.json()
+    except ValueError:
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+def _free_tier_text(body: object) -> "str | None":
+    """The free tier a MoltGuard 402 names (`freeTier` in the body), so the caller
+    sees the calls left instead of a payment blob."""
+    block = body.get("freeTier") if isinstance(body, dict) else None
+    if not isinstance(block, dict):
+        return None
+    lines = [
+        "Payment required (x402, USDC on Base).",
+        (
+            f"Free calls left this month: {block.get('remaining_free')} "
+            f"(status: {block.get('status')}, resets {block.get('reset_at')})"
+        ),
+    ]
+    if block.get("how"):
+        lines.append(f"Free tier: {block['how']}")
+    if block.get("attestation_url"):
+        lines.append(f"Attestation (free): {block['attestation_url']}")
+    return "\n".join(lines)
+
+
+def _next_step(resp: httpx.Response, body: object) -> str:
+    status = resp.status_code
+    if status in (400, 422):
+        return "correct what the message names and call again."
+    if status == 401:
+        return (
+            "send a valid MolTrust API key as an X-API-Key header or as "
+            "Authorization: Bearer <key>. POST https://api.moltrust.ch/identity/"
+            "register-usage with an empty body returns a DID and a free API key."
+        )
+    if status == 402:
+        if isinstance(body, dict) and "freeTier" in body:
+            return (
+                "wait for the reset, prove an identity as described above, or pay "
+                "over the REST route with x402. This tool sends no payment."
+            )
+        if isinstance(body, dict) and "accepts" in body:
+            return (
+                "pay over the REST route with x402, the message names price and "
+                "address. This tool sends no payment."
+            )
+        return (
+            "add credits and call again. moltrust_deposit_info says how, "
+            "moltrust_credits shows the balance."
+        )
+    if status == 403:
+        return (
+            "send a valid MolTrust API key, and where the call names a DID the key "
+            "of that DID. POST https://api.moltrust.ch/identity/register-usage with "
+            f"an empty body returns a DID and a free API key. {_SAME_AGAIN}"
+        )
+    if status == 404:
+        return f"check the identifier. {_SAME_AGAIN}"
+    if status == 409:
+        return "read the existing record instead of sending this call again."
+    if status == 429:
+        wait = resp.headers.get("retry-after", "")
+        return f"wait {wait + ' seconds' if wait.isdigit() else 'a minute'}, then call again."
+    if status < 500:
+        return _SAME_AGAIN
+    if isinstance(body, dict) and body.get("error") == "temporarily_disabled":
+        return "do not retry now, this route is switched off until further notice."
+    # A POST to a .../verify route only reads.
+    request = resp.request
+    if request.method != "GET" and not request.url.path.endswith("/verify"):
+        return (
+            "check whether the call may have taken effect before you repeat it. "
+            "Service status: https://status.moltrust.ch"
+        )
+    return "try again in a minute. Service status: https://status.moltrust.ch"
+
+
+def _refused(resp: httpx.Response, note: str = "", step: str = "") -> ToolError:
+    """The error to raise for an answer that is not a success: status, the reason the
+    API gives, and the next step. `note` goes before the reason, `step` replaces
+    the general next step."""
+    try:
+        body = resp.json()
+    except ValueError:
+        body = None
+    if body is None:
+        reason = resp.text[:300]  # a proxy's HTML page, not ours
+    elif isinstance(body, dict) and list(body) == ["detail"]:
+        reason = str(body["detail"])
+    else:
+        reason = _free_tier_text(body) or resp.text
+    text = " ".join(part for part in (note, reason) if part) or "no reason given"
+    return ToolError(
+        f"Error {resp.status_code}: {text}\nNext step: {step or _next_step(resp, body)}"
+    )
 
 
 # A credential's `proof` is a single object for an Ed25519-only credential and a
@@ -241,12 +322,42 @@ def _primary_proof(proofs: "list[dict]") -> "dict | None":
     return proofs[0] if proofs else None
 
 
+_PREDICTION_LINK = "/prediction/wallet-link"
+
+
+def _holder_proof_text(purpose: str, did: str, nonce: str) -> str:
+    """What the key of a DID signs for a MoltGuard route, so that the signature
+    is good for that route only (moltguard src/lib/holder-proof.ts).
+
+    Built here on purpose: from the challenge only the nonce is taken. A test
+    compares the text with the running route.
+    """
+    return "\n".join(
+        [
+            "MolTrust holder binding v1",
+            f"purpose: {purpose}",
+            "audience: api.moltrust.ch",
+            f"did: {did}",
+            f"nonce: {nonce}",
+        ]
+    )
+
+
+_PREDICTION_LINK_PROOF = _holder_proof_text(
+    _PREDICTION_LINK, "<did>", "<nonce>"
+).replace("\n", "\\n")
+
+
 class HolderProof(BaseModel):
     """Proof that the caller holds the key registered for a DID."""
 
     nonce: str = Field(description="Nonce this tool returned for the DID")
     signatureB64url: str = Field(
-        description="Ed25519 signature over the hex-decoded nonce bytes, base64url"
+        description=(
+            "Ed25519 signature, base64url, by the key registered for the DID over the "
+            f'UTF-8 text "{_PREDICTION_LINK_PROOF}" (\\n is a line break). '
+            "A signature over the nonce alone is refused."
+        )
     )
 
 
@@ -255,15 +366,16 @@ async def _prediction_link_challenge(
 ) -> str:
     """Fetch a challenge and say what the wallet and the DID key sign.
 
-    The text is the one MoltGuard checks (src/services/wallet-proof.ts).
+    The texts are the ones MoltGuard checks (src/services/wallet-proof.ts and
+    src/lib/holder-proof.ts).
     """
     resp = await client.http.get(f"{GUARD_PREFIX}/vc/challenge", params={"did": did})
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     challenge = resp.json()
     nonce = challenge.get("nonce")
     if not nonce:
-        return "Error: the challenge has no nonce"
+        raise ToolError("the challenge has no nonce")
     text = "\n".join(
         [
             "MolTrust prediction wallet v1",
@@ -275,19 +387,28 @@ async def _prediction_link_challenge(
     )
     return "\n".join(
         [
-            "Not linked yet: linking a DID needs two signatures over one nonce.",
+            "Not linked yet: linking a DID needs two signatures with one nonce.",
             f"Nonce: {nonce}",
             f"Expires: {challenge.get('expires_at', '?')}",
             "",
             "1. wallet_signature: the wallet signs this text with personal_sign (EIP-191).",
             "It is shown as a JSON string, \\n is a line break:",
             json.dumps(text),
-            "2. proof: the Ed25519 key registered for the DID signs the hex-decoded nonce.",
+            "2. proof: the Ed25519 key registered for the DID signs this text (UTF-8),",
+            "not the nonce alone. Again a JSON string:",
+            json.dumps(_holder_proof_text(_PREDICTION_LINK, did, nonce)),
             'Pass {"nonce": "<nonce>", "signatureB64url": "<signature>"}.',
             "",
             "Then call mt_prediction_link again with the same address and did plus both.",
             "Sign outside this chat and never paste a private key.",
         ]
+    )
+
+
+def _wallet_error(data: dict) -> str:
+    return (
+        f"{data.get('message') or data['error']}\n"
+        "Next step: check the wallet address (0x and 40 hex characters) and call again."
     )
 
 
@@ -424,7 +545,7 @@ async def moltrust_register(
     """
     client = _client(ctx)
     if not _session_api_key(ctx):
-        return _no_key_message()
+        raise ToolError(_no_key_message())
 
     resp = await client.http.post(
         "/identity/register",
@@ -433,11 +554,21 @@ async def moltrust_register(
     )
 
     if resp.status_code == 409:
-        return f"Duplicate: An agent named '{display_name}' on '{platform}' was already registered in the last 24 hours."
+        raise _refused(
+            resp,
+            f"Duplicate: An agent named '{display_name}' on '{platform}' was already registered in the last 24 hours.",
+            "use the DID from the first registration, or pick another name.",
+        )
     if resp.status_code == 429:
-        return "Rate limit exceeded. Max 5 registrations per API key per hour."
+        # The API has several limits here, per key, network and mail domain, and
+        # names the one that applied.
+        raise _refused(
+            resp,
+            step="wait until the period the message names is over, then call again. "
+            "Trying earlier can extend a block.",
+        )
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
 
     data = resp.json()
     did = data.get("did", "?")
@@ -490,7 +621,7 @@ async def moltrust_verify(
     """
     _problem = _check_did(did)
     if _problem:
-        return _problem
+        raise ToolError(_problem)
     client = _client(ctx)
 
     # Fetch verification status and trust card in parallel
@@ -499,10 +630,8 @@ async def moltrust_verify(
         client.http.get(f"/a2a/agent-card/{did}"),
     )
 
-    if verify_resp.status_code == 400:
-        return "Invalid DID format. Expected: did:moltrust:<16 hex chars>"
     if verify_resp.status_code != 200:
-        return f"Error {verify_resp.status_code}: {verify_resp.text}"
+        raise _refused(verify_resp)
 
     v = verify_resp.json()
     verified = v.get("verified", False)
@@ -574,15 +703,13 @@ async def moltrust_reputation(
     """
     _problem = _check_did(did)
     if _problem:
-        return _problem
+        raise ToolError(_problem)
     client = _client(ctx)
 
     resp = await client.http.get(f"/reputation/query/{did}")
 
-    if resp.status_code == 400:
-        return "Invalid DID format. Expected: did:moltrust:<16 hex chars>"
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
 
     data = resp.json()
     score = data.get("score", 0)
@@ -625,10 +752,10 @@ async def moltrust_rate(
     """
     client = _client(ctx)
     if not _session_api_key(ctx):
-        return _no_key_message()
+        raise ToolError(_no_key_message())
 
     if score < 1 or score > 5:
-        return "Error: Score must be between 1 and 5."
+        raise ToolError("Score must be between 1 and 5.")
 
     resp = await client.http.post(
         "/reputation/rate",
@@ -636,10 +763,8 @@ async def moltrust_rate(
         headers=_auth_headers(ctx),
     )
 
-    if resp.status_code == 400:
-        return f"Bad request: {resp.json().get('detail', resp.text)}"
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
 
     data = resp.json()
     return (
@@ -690,9 +815,9 @@ async def moltrust_credential(
 
     if action == "issue":
         if not _session_api_key(ctx):
-            return _no_key_message()
+            raise ToolError(_no_key_message())
         if not subject_did:
-            return "Error: subject_did is required for issuing a credential."
+            raise ToolError("subject_did is required for issuing a credential.")
 
         resp = await client.http.post(
             "/credentials/issue",
@@ -701,7 +826,7 @@ async def moltrust_credential(
         )
 
         if resp.status_code != 200:
-            return f"Error {resp.status_code}: {resp.text}"
+            raise _refused(resp)
 
         cred = resp.json()
         subject = cred.get("credentialSubject", {})
@@ -725,12 +850,12 @@ async def moltrust_credential(
 
     elif action == "verify":
         if not credential:
-            return "Error: credential JSON string is required for verification."
+            raise ToolError("credential JSON string is required for verification.")
 
         try:
             cred_dict = json.loads(credential)
         except json.JSONDecodeError:
-            return "Error: credential is not valid JSON."
+            raise ToolError("credential is not valid JSON.")
 
         resp = await client.http.post(
             "/credentials/verify",
@@ -738,7 +863,7 @@ async def moltrust_credential(
         )
 
         if resp.status_code != 200:
-            return f"Error {resp.status_code}: {resp.text}"
+            raise _refused(resp)
 
         result = resp.json()
         valid = result.get("valid", False)
@@ -757,7 +882,7 @@ async def moltrust_credential(
         return "\n".join(lines)
 
     else:
-        return 'Error: action must be "issue" or "verify".'
+        raise ToolError('action must be "issue" or "verify".')
 
 
 @mcp.tool(title="Credits: balance, prices, transfer", annotations=_MONEY)
@@ -812,23 +937,23 @@ async def moltrust_credits(
     if did:
         _problem = _check_did(did)
         if _problem:
-            return _problem
+            raise ToolError(_problem)
     assert ctx is not None
     client = _client(ctx)
 
     if action == "balance":
         if not did:
-            return "Error: did is required for balance check."
+            raise ToolError("did is required for balance check.")
         resp = await client.http.get(f"/credits/balance/{did}")
         if resp.status_code != 200:
-            return f"Error {resp.status_code}: {resp.text}"
+            raise _refused(resp)
         data = resp.json()
         return f"DID: {data['did']}\nBalance: {data['balance']} {data['currency']}"
 
     elif action == "pricing":
         resp = await client.http.get("/credits/pricing")
         if resp.status_code != 200:
-            return f"Error {resp.status_code}: {resp.text}"
+            raise _refused(resp)
         data = resp.json()
         lines = [
             "MolTrust API Pricing",
@@ -856,13 +981,13 @@ async def moltrust_credits(
 
     elif action == "transfer":
         if not _session_api_key(ctx):
-            return _no_key_message()
+            raise ToolError(_no_key_message())
         if not did:
-            return "Error: did (sender) is required for transfer."
+            raise ToolError("did (sender) is required for transfer.")
         if not to_did:
-            return "Error: to_did (recipient) is required for transfer."
+            raise ToolError("to_did (recipient) is required for transfer.")
         if amount < 1:
-            return "Error: amount must be at least 1."
+            raise ToolError("amount must be at least 1.")
 
         resp = await client.http.post(
             "/credits/transfer",
@@ -874,13 +999,8 @@ async def moltrust_credits(
             },
             headers=_auth_headers(ctx),
         )
-        if resp.status_code == 402:
-            data = resp.json()
-            return f"Insufficient credits: {data.get('error', 'balance too low')}"
-        if resp.status_code == 403:
-            return f"Forbidden: {resp.json().get('detail', 'API key does not own the source DID')}"
         if resp.status_code != 200:
-            return f"Error {resp.status_code}: {resp.text}"
+            raise _refused(resp)
 
         data = resp.json()
         return (
@@ -893,19 +1013,17 @@ async def moltrust_credits(
 
     elif action == "transactions":
         if not _session_api_key(ctx):
-            return _no_key_message()
+            raise ToolError(_no_key_message())
         if not did:
-            return "Error: did is required for transaction history."
+            raise ToolError("did is required for transaction history.")
 
         resp = await client.http.get(
             f"/credits/transactions/{did}",
             params={"limit": limit, "offset": offset},
             headers=_auth_headers(ctx),
         )
-        if resp.status_code == 403:
-            return f"Forbidden: {resp.json().get('detail', 'API key does not own this DID')}"
         if resp.status_code != 200:
-            return f"Error {resp.status_code}: {resp.text}"
+            raise _refused(resp)
 
         data = resp.json()
         txs = data.get("transactions", [])
@@ -926,8 +1044,8 @@ async def moltrust_credits(
         return "\n".join(lines)
 
     else:
-        return (
-            'Error: action must be "balance", "pricing", "transfer", or "transactions".'
+        raise ToolError(
+            'action must be "balance", "pricing", "transfer", or "transactions".'
         )
 
 
@@ -945,7 +1063,7 @@ async def moltrust_deposit_info(
     resp = await client.http.get("/credits/deposit-info")
 
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
 
     data = resp.json()
     lines = [
@@ -991,14 +1109,16 @@ async def moltrust_claim_deposit(
     """
     _problem = _check_did(did)
     if _problem:
-        return _problem
+        raise ToolError(_problem)
     client = _client(ctx)
     if not _session_api_key(ctx):
-        return _no_key_message()
+        raise ToolError(_no_key_message())
 
     tx_hash = tx_hash.strip()
     if not tx_hash.startswith("0x") or len(tx_hash) != 66:
-        return "Error: tx_hash must be a 0x-prefixed 64-character hex string (e.g. 0xabc...def)."
+        raise ToolError(
+            "tx_hash must be a 0x-prefixed 64-character hex string (e.g. 0xabc...def)."
+        )
 
     resp = await client.http.post(
         "/credits/deposit",
@@ -1007,15 +1127,15 @@ async def moltrust_claim_deposit(
     )
 
     if resp.status_code == 400:
-        return f"Verification failed: {resp.json().get('detail', resp.text)}"
-    if resp.status_code == 403:
-        return (
-            f"Forbidden: {resp.json().get('detail', 'API key does not own this DID')}"
-        )
+        raise _refused(resp, "Verification failed:")
     if resp.status_code == 409:
-        return "This transaction has already been claimed."
+        raise _refused(
+            resp,
+            "This transaction has already been claimed.",
+            "read moltrust_deposit_history instead of claiming it again.",
+        )
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
 
     data = resp.json()
     return (
@@ -1044,7 +1164,7 @@ async def moltrust_stats(
     resp = await client.http.get("/stats")
 
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
 
     data = resp.json()
     lines = ["MolTrust Network Statistics", ""]
@@ -1070,22 +1190,18 @@ async def moltrust_deposit_history(
     """
     _problem = _check_did(did)
     if _problem:
-        return _problem
+        raise ToolError(_problem)
     client = _client(ctx)
     if not _session_api_key(ctx):
-        return _no_key_message()
+        raise ToolError(_no_key_message())
 
     resp = await client.http.get(
         f"/credits/deposits/{did}",
         headers=_auth_headers(ctx),
     )
 
-    if resp.status_code == 403:
-        return (
-            f"Forbidden: {resp.json().get('detail', 'API key does not own this DID')}"
-        )
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
 
     data = resp.json()
     deposits = data.get("deposits", [])
@@ -1140,18 +1256,18 @@ async def moltrust_erc8004(
     if did:
         _problem = _check_did(did)
         if _problem:
-            return _problem
+            raise ToolError(_problem)
     assert ctx is not None
     client = _client(ctx)
 
     if action == "card":
         if not did:
-            return "Error: did is required for fetching an Agent Card."
+            raise ToolError("did is required for fetching an Agent Card.")
         resp = await client.http.get(f"/agents/{did}/erc8004")
         if resp.status_code == 404:
-            return f"Agent not found: {did}"
+            raise _refused(resp, f"Agent not found: {did}.")
         if resp.status_code != 200:
-            return f"Error {resp.status_code}: {resp.text}"
+            raise _refused(resp)
 
         data = resp.json()
         regs = data.get("registrations", [])
@@ -1182,12 +1298,16 @@ async def moltrust_erc8004(
 
     elif action == "resolve":
         if agent_id < 1:
-            return "Error: agent_id (>= 1) is required for resolving an on-chain agent."
+            raise ToolError(
+                "agent_id (>= 1) is required for resolving an on-chain agent."
+            )
         resp = await client.http.get(f"/resolve/erc8004/{agent_id}")
         if resp.status_code == 404:
-            return f"Agent ID {agent_id} not found on ERC-8004 IdentityRegistry."
+            raise _refused(
+                resp, f"Agent ID {agent_id} not found on ERC-8004 IdentityRegistry."
+            )
         if resp.status_code != 200:
-            return f"Error {resp.status_code}: {resp.text}"
+            raise _refused(resp)
 
         data = resp.json()
         rep = data.get("onchain_reputation", {})
@@ -1238,11 +1358,11 @@ async def moltrust_erc8004(
     elif action == "well-known":
         resp = await client.http.get("/.well-known/agent-registration.json")
         if resp.status_code != 200:
-            return f"Error {resp.status_code}: {resp.text}"
+            raise _refused(resp)
         return _fmt(resp.json())
 
     else:
-        return 'Error: action must be "card", "resolve", or "well-known".'
+        raise ToolError('action must be "card", "resolve", or "well-known".')
 
 
 # ---------------------------------------------------------------------------
@@ -1273,7 +1393,7 @@ async def moltguard_score(
         f"{GUARD_PREFIX}/api/agent/score/{address}", headers=_guard_headers(ctx)
     )
     if resp.status_code != 200:
-        return _guard_error(resp)
+        raise _refused(resp)
     data = resp.json()
     lines = [
         f"Agent Trust Score: {data['score']}/100",
@@ -1310,7 +1430,7 @@ async def moltguard_detail(
         f"{GUARD_PREFIX}/api/agent/detail/{address}", headers=_guard_headers(ctx)
     )
     if resp.status_code != 200:
-        return _guard_error(resp)
+        raise _refused(resp)
     return _fmt(resp.json())
 
 
@@ -1339,7 +1459,7 @@ async def moltguard_sybil(
         f"{GUARD_PREFIX}/api/sybil/scan/{address}", headers=_guard_headers(ctx)
     )
     if resp.status_code != 200:
-        return _guard_error(resp)
+        raise _refused(resp)
     data = resp.json()
     lines = [
         f"Sybil Score: {data['sybilScore']} ({data['confidence']} confidence)",
@@ -1386,7 +1506,7 @@ async def moltguard_market(
         f"{GUARD_PREFIX}/api/market/check/{market_id}", headers=_guard_headers(ctx)
     )
     if resp.status_code != 200:
-        return _guard_error(resp)
+        raise _refused(resp)
     data = resp.json()
     lines = [
         f"Anomaly Score: {data['anomalyScore']}/100",
@@ -1413,7 +1533,7 @@ async def moltguard_feed(
     client = _client(ctx)
     resp = await client.http.get(f"{GUARD_PREFIX}/api/market/feed")
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     data = resp.json()
     lines = [f"Scanned: {data['totalScanned']} markets", ""]
     for m in data.get("markets", []):
@@ -1447,8 +1567,15 @@ async def moltguard_credential_issue(
         json={"address": address},
     )
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     return _fmt(resp.json())
+
+
+# What the reasons of POST /api/credential/verify mean, in words.
+_REFUSED_CREDENTIAL = {
+    "expired": "the credential has expired",
+    "subject_revoked": "the DID it was issued to has been revoked",
+}
 
 
 @mcp.tool(title="Wallet credential: verify", annotations=_READ)
@@ -1461,9 +1588,12 @@ async def moltguard_credential_verify(
     ],
     ctx: Context[ServerSession, MolTrustClient] | None = None,
 ) -> str:
-    """Verify a MoltGuard Verifiable Credential JWS signature.
+    """Verify a MoltGuard Verifiable Credential (JWS).
 
-    Checks the Ed25519 signature and returns the credential payload if valid.
+    Checks the Ed25519 signature, the expiry and whether the DID it was issued
+    to has been revoked. Returns the credential payload if valid, otherwise the
+    reason: a failed signature, `expired`, or `subject_revoked` with the DID,
+    the time and the reason of the revocation.
 
     Args:
         jws: JWS compact serialization string from a MoltGuard credential
@@ -1473,12 +1603,27 @@ async def moltguard_credential_verify(
         f"{GUARD_PREFIX}/api/credential/verify",
         json={"jws": jws},
     )
+    if resp.status_code == 503 and "revocation_status_unavailable" in resp.text:
+        raise _refused(
+            resp,
+            "NO VERDICT — the revocation status could not be read.",
+            "call again later.",
+        )
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     data = resp.json()
-    if data.get("valid"):
+    if data.get("valid") is True:
         return f"VALID credential\n\n{_fmt(data['payload'])}"
-    return "INVALID — signature verification failed."
+    reason = data.get("reason")
+    if not reason:  # MoltGuard names none when the signature does not verify
+        return "INVALID — signature verification failed."
+    text = (
+        f"INVALID — {_REFUSED_CREDENTIAL.get(reason, 'refused by MoltGuard')}."
+        f"\n\nreason: {reason}"
+    )
+    if data.get("subject_revoked"):
+        text += f"\nsubject_revoked: {json.dumps(data['subject_revoked'])}"
+    return text
 
 
 # ---------------------------------------------------------------------------
@@ -1498,7 +1643,7 @@ async def mt_shopping_info(
     client = _client(ctx)
     resp = await client.http.get(f"{GUARD_PREFIX}/shopping/info")
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     return _fmt(resp.json())
 
 
@@ -1545,7 +1690,7 @@ async def mt_shopping_verify(
         },
     )
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     data = resp.json()
     lines = [
         f"Result: {data.get('result', 'unknown')}",
@@ -1616,7 +1761,7 @@ async def mt_shopping_issue_vc(
         },
     )
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     data = resp.json()
     lines = [
         "Credential issued successfully.",
@@ -1648,7 +1793,7 @@ async def mt_travel_info(
     client = _client(ctx)
     resp = await client.http.get(f"{GUARD_PREFIX}/travel/info")
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     return _fmt(resp.json())
 
 
@@ -1699,7 +1844,7 @@ async def mt_travel_verify(
         },
     )
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     data = resp.json()
     lines = [
         f"Result: {data.get('result', 'unknown')}",
@@ -1777,7 +1922,7 @@ async def mt_travel_issue_vc(
         body["traveler"] = {"name": traveler_name}
     resp = await client.http.post(f"{GUARD_PREFIX}/vc/travel-agent/issue", json=body)
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     data = resp.json()
     lines = [
         "TravelAgentCredential issued.",
@@ -1825,10 +1970,13 @@ async def mt_skill_audit(
         params={"url": github_url},
     )
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     data = resp.json()
     if "error" in data:
-        return f"Audit failed: {data.get('message', data['error'])}"
+        raise ToolError(
+            f"Audit failed: {data.get('message', data['error'])}\n"
+            "Next step: check that github_url leads to a public SKILL.md."
+        )
     lines = [
         f"Skill: {data.get('skillName', 'unknown')} v{data.get('skillVersion', '?')}",
         f"Score: {data['audit']['score']}/100 ({'PASS' if data.get('passed') else 'FAIL'})",
@@ -1865,9 +2013,10 @@ async def mt_skill_verify(
     """
     client = _client(ctx)
     resp = await client.http.get(f"{GUARD_PREFIX}/skill/verify/{skill_hash}")
-    if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
-    data = resp.json()
+    data = _json_object(resp)
+    # The route sends its finding "no credential for this hash" with a 404.
+    if resp.status_code != 200 and data.get("verified") is not False:
+        raise _refused(resp)
     if data.get("verified"):
         vc = data["credential"]
         sub = vc["credentialSubject"]
@@ -1914,10 +2063,13 @@ async def mt_skill_issue_vc(
         },
     )
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     data = resp.json()
     if "error" in data:
-        return f"Issuance FAILED: {data.get('message', data['error'])}"
+        raise ToolError(
+            f"Issuance FAILED: {data.get('message', data['error'])}\n"
+            "Next step: run mt_skill_audit on the same URL, it names the findings."
+        )
     sub = data["credentialSubject"]
     lines = [
         "VerifiedSkillCredential issued.",
@@ -1954,13 +2106,13 @@ async def mt_prediction_link(
     wallet_signature: Annotated[
         str,
         Field(
-            description="Only with did: the wallet's personal_sign signature (0x-prefixed, 65 bytes) over the text this tool returns"
+            description="Only with did: the wallet's personal_sign signature (0x-prefixed, 65 bytes) over the first text this tool returns"
         ),
     ] = "",
     proof: Annotated[
         HolderProof | None,
         Field(
-            description="Only with did: signature over the same nonce by the key registered for the DID"
+            description="Only with did: nonce, and signature by the key registered for the DID over the second text this tool returns (purpose /prediction/wallet-link, audience api.moltrust.ch)"
         ),
     ] = None,
     ctx: Context[ServerSession, MolTrustClient] | None = None,
@@ -1971,20 +2123,22 @@ async def mt_prediction_link(
     and stores the wallet profile. Optionally links it to a MolTrust DID.
 
     Linking a DID takes two calls. The first, with did alone, returns a nonce
-    and the text to sign, and links nothing. The second also carries
-    wallet_signature and proof. A nonce is valid for minutes and for one link.
+    and two texts to sign, one for the wallet and one for the key of the DID,
+    and links nothing. The second also carries wallet_signature and proof. A
+    nonce is valid for minutes and for one link.
 
     Args:
         address: Prediction market wallet address (0x-prefixed, 42 chars)
         platform: Platform name (default: "polymarket")
         did: Optional MolTrust DID to link (e.g. "did:moltrust:a1b2c3d4e5f60718")
-        wallet_signature: Only with did: the wallet's signature over the returned text
-        proof: Only with did: nonce and signature by the key registered for the DID
+        wallet_signature: Only with did: the wallet's signature over the first text
+        proof: Only with did: nonce, and signature by the key registered for the
+            DID over the second text
     """
     if did:
         _problem = _check_did(did)
         if _problem:
-            return _problem
+            raise ToolError(_problem)
     assert ctx is not None
     client = _client(ctx)
     body: dict = {"address": address, "platform": platform}
@@ -1995,14 +2149,20 @@ async def mt_prediction_link(
         body["walletSignature"] = wallet_signature
         body["proof"] = proof.model_dump()
     resp = await client.http.post(
-        f"{GUARD_PREFIX}/prediction/wallet-link",
+        f"{GUARD_PREFIX}{_PREDICTION_LINK}",
         json=body,
     )
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        if resp.status_code == 401 and did:
+            raise _refused(
+                resp,
+                step="call again with address and did alone for a fresh nonce, then "
+                "sign it with the wallet and with the key of the DID.",
+            )
+        raise _refused(resp)
     data = resp.json()
     if "error" in data:
-        return f"Error: {data['error']}"
+        raise ToolError(_wallet_error(data))
     lines = [
         f"Wallet linked: {data.get('address', address)}",
         f"Platform: {data.get('platform', platform)}",
@@ -2042,10 +2202,10 @@ async def mt_prediction_wallet(
         f"{GUARD_PREFIX}/prediction/wallet/{address}",
     )
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     data = resp.json()
     if "error" in data:
-        return f"Error: {data['error']}"
+        raise ToolError(_wallet_error(data))
     lines = [
         f"Prediction Wallet: {data['address']}",
         f"Platform: {data.get('platform', 'polymarket')}",
@@ -2100,7 +2260,7 @@ async def mt_prediction_leaderboard(
         params={"limit": str(min(limit, 100))},
     )
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     data = resp.json()
     entries = data.get("entries", [])
     if not entries:
@@ -2150,7 +2310,7 @@ async def mt_salesguard_verify(
         f"{GUARD_PREFIX}/salesguard/verify/{product_id}",
     )
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     data = resp.json()
     lines = [
         f"Product: {data.get('product_id', product_id)}",
@@ -2195,7 +2355,7 @@ async def mt_salesguard_reseller(
         f"{GUARD_PREFIX}/salesguard/reseller/verify/{reseller_did}",
     )
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     data = resp.json()
     lines = [
         f"Reseller: {data.get('reseller_did', reseller_did)}",
@@ -2244,10 +2404,8 @@ async def mt_salesguard_register(
         f"{GUARD_PREFIX}/salesguard/brand/register",
         json=body,
     )
-    if resp.status_code == 400:
-        return f"Bad request: {resp.json().get('message', resp.text)}"
     if resp.status_code not in (200, 201):
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     data = resp.json()
     lines = [
         "Brand Registered Successfully",
@@ -2335,7 +2493,7 @@ async def mt_fantasy_commit(
     try:
         lineup = json.loads(lineup_json)
     except (json.JSONDecodeError, TypeError):
-        return "Error: lineup_json must be a valid JSON string"
+        raise ToolError("lineup_json must be a valid JSON string")
     body: dict = {
         "agent_did": agent_did,
         "contest_id": contest_id,
@@ -2358,9 +2516,9 @@ async def mt_fantasy_commit(
         headers=_auth_headers(ctx),
     )
     if resp.status_code == 409:
-        return "Duplicate: Lineup already committed for this contest."
+        raise _refused(resp, "Duplicate: Lineup already committed for this contest.")
     if resp.status_code not in (200, 201):
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     data = resp.json()
     cred = data.get("credential", {})
     lines = [
@@ -2402,9 +2560,9 @@ async def mt_fantasy_verify(
         f"/sports/fantasy/lineups/verify/{commitment_hash}",
     )
     if resp.status_code == 404:
-        return "Lineup commitment not found."
+        raise _refused(resp, "Lineup commitment not found.")
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     data = resp.json()
     on_chain = data.get("on_chain", {})
     result = data.get("result", {})
@@ -2466,7 +2624,7 @@ async def mt_fantasy_history(
     """
     _problem = _check_did(did)
     if _problem:
-        return _problem
+        raise ToolError(_problem)
     assert ctx is not None
     client = _client(ctx)
     resp = await client.http.get(
@@ -2474,9 +2632,9 @@ async def mt_fantasy_history(
         headers=_auth_headers(ctx),
     )
     if resp.status_code == 404:
-        return f"Agent {did} not found or has no fantasy history."
+        raise _refused(resp, f"Agent {did} not found or has no fantasy history.")
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     data = resp.json()
     stats = data.get("fantasy_stats", {})
     lineups = data.get("lineups", [])
@@ -2553,7 +2711,7 @@ async def mt_create_interaction_proof(
     client = _client(ctx)
     api_key = api_key or _session_api_key(ctx) or ""
     if not api_key:
-        return _no_key_message()
+        raise ToolError(_no_key_message())
     from datetime import datetime, timezone
 
     payload = {
@@ -2568,7 +2726,7 @@ async def mt_create_interaction_proof(
         json={"api_key": api_key, "interaction_payload": payload},
     )
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     data = resp.json()
     lines = [
         "Interaction Proof Created",
@@ -2638,7 +2796,7 @@ async def mt_endorse_agent(
     client = _client(ctx)
     endorser_api_key = endorser_api_key or _session_api_key(ctx) or ""
     if not endorser_api_key:
-        return _no_key_message()
+        raise ToolError(_no_key_message())
     resp = await client.http.post(
         "/skill/endorse",
         json={
@@ -2651,7 +2809,7 @@ async def mt_endorse_agent(
         },
     )
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     vc = resp.json()
     subj = vc.get("credentialSubject", {})
     proofs = _proof_entries(vc)
@@ -2704,12 +2862,12 @@ async def mt_get_trust_score(
     """
     _problem = _check_did(did)
     if _problem:
-        return _problem
+        raise ToolError(_problem)
     assert ctx is not None
     client = _client(ctx)
     resp = await client.http.get(f"/skill/trust-score/{did}")
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     data = resp.json()
     score = data.get("trust_score")
     breakdown = data.get("breakdown", {})
@@ -2772,12 +2930,12 @@ async def mt_get_swarm_graph(
     """
     _problem = _check_did(did)
     if _problem:
-        return _problem
+        raise ToolError(_problem)
     assert ctx is not None
     client = _client(ctx)
     resp = await client.http.get(f"/swarm/graph/{did}")
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     data = resp.json()
     lines = [
         f"Trust Propagation Graph for {did}",
@@ -2814,7 +2972,7 @@ async def mt_get_swarm_stats(
     client = _client(ctx)
     resp = await client.http.get("/swarm/stats")
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     data = resp.json()
     lines = [
         "Swarm Intelligence Statistics",
@@ -2862,12 +3020,12 @@ async def mt_get_badge(
     """
     _problem = _check_did(did)
     if _problem:
-        return _problem
+        raise ToolError(_problem)
     assert ctx is not None
     client = _client(ctx)
     resp = await client.http.get(f"/identity/badge/{did}")
     if resp.status_code != 200:
-        return f"Error: {resp.status_code} — {resp.text[:200]}"
+        raise _refused(resp)
     data = resp.json()
     withheld = _withheld_lines(
         data,
@@ -2927,12 +3085,12 @@ async def mt_check_badge(
     """
     _problem = _check_did(did)
     if _problem:
-        return _problem
+        raise ToolError(_problem)
     assert ctx is not None
     client = _client(ctx)
     resp = await client.http.get(f"/identity/badge/{did}")
     if resp.status_code != 200:
-        return f"Error: {resp.status_code} — {resp.text[:200]}"
+        raise _refused(resp)
     data = resp.json()
     withheld = _withheld_lines(
         data,
@@ -2996,7 +3154,7 @@ async def mt_issue_music_credential(
     """
     client = _client(ctx)
     if not _session_api_key(ctx):
-        return _no_key_message()
+        raise ToolError(_no_key_message())
     body = {
         "agent_did": agent_did,
         "tool": tool,
@@ -3011,7 +3169,7 @@ async def mt_issue_music_credential(
         "/music/credential/issue", json=body, headers=_auth_headers(ctx)
     )
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     data = resp.json()
     prov = data.get("credentialSubject", {}).get("provenance", {})
     anchor = data.get("anchor", {})
@@ -3046,7 +3204,7 @@ async def mt_verify_music_credential(
     client = _client(ctx)
     resp = await client.http.get(f"/music/verify/{credential_id}")
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     data = resp.json()
     cred = data.get("credential", {})
     subj = cred.get("credentialSubject", {})
@@ -3090,7 +3248,7 @@ async def mt_get_track_provenance(
     client = _client(ctx)
     resp = await client.http.get(f"/music/credential/{credential_id}")
     if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
+        raise _refused(resp)
     data = resp.json()
     subj = data.get("credentialSubject", {})
     track = subj.get("track", {})
