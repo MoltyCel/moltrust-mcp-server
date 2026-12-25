@@ -527,8 +527,12 @@ async def moltrust_register(
             "use the DID from the first registration, or pick another name.",
         )
     if resp.status_code == 429:
+        # The API has several limits here, per key, network and mail domain, and
+        # names the one that applied.
         raise _refused(
-            resp, "Rate limit exceeded. Max 5 registrations per API key per hour."
+            resp,
+            step="wait until the period the message names is over, then call again. "
+            "Trying earlier can extend a block.",
         )
     if resp.status_code != 200:
         raise _refused(resp)
