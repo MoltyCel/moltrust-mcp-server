@@ -1,0 +1,25 @@
+name: Holder proof text
+
+# mt_prediction_link tells an agent which text to sign. MoltGuard decides which
+# text it accepts, and a change there turns no check red in this repository. This
+# asks the running route once a day whether both still agree
+# (tests/test_prediction_link_proofs.py, ops FIX-MCP-NONCE-TEXT-1225).
+
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e . pytest pytest-asyncio
+      - run: pytest tests/test_prediction_link_proofs.py -v -rs
