@@ -2832,53 +2832,6 @@ async def mt_get_swarm_stats(
     return "\n".join(lines)
 
 
-@mcp.tool(title="Register a seed agent (admin)", annotations=_FREE_WRITE_IDEMPOTENT)
-async def mt_register_seed(
-    did: Annotated[
-        str,
-        Field(
-            description="DID of the agent to register as seed, e.g. did:moltrust:a1b2c3d4e5f60718"
-        ),
-    ],
-    label: Annotated[str, Field(description="Human-readable label for the seed agent")],
-    base_score: Annotated[
-        float, Field(description="Base trust score (0-100, default 80)")
-    ] = 80.0,
-    admin_key: Annotated[str, Field(description="Admin key for authorization")] = "",
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
-    """Register a trusted seed agent in the Swarm Intelligence network (admin only).
-
-    Seed agents bootstrap the trust network with a base score.
-    Requires the ADMIN_KEY for authorization.
-
-    Args:
-        did: DID of the agent to register as seed
-        label: Human-readable label for the seed agent
-        base_score: Base trust score (0-100, default 80)
-        admin_key: Admin key for authorization
-    """
-    _problem = _check_did(did)
-    if _problem:
-        return _problem
-    assert ctx is not None
-    client = _client(ctx)
-    resp = await client.http.post(
-        "/swarm/seed",
-        json={"did": did, "label": label, "base_score": base_score},
-        headers={"x-admin-key": admin_key},
-    )
-    if resp.status_code != 200:
-        return f"Error {resp.status_code}: {resp.text}"
-    data = resp.json()
-    return (
-        f"Seed Agent Registered\n\n"
-        f"DID: {data.get('did')}\n"
-        f"Label: {data.get('label')}\n"
-        f"Base Score: {data.get('base_score')}"
-    )
-
-
 # ---------------------------------------------------------------------------
 # Verified Badge Tools
 # ---------------------------------------------------------------------------
@@ -2946,55 +2899,6 @@ async def mt_get_badge(
         f"Badge SVG: {data.get('badge_url')}\n"
         f"Verify: {data.get('verify_url')}\n\n"
         f"Embed: [![Verified by MolTrust]({data.get('badge_url')})]({data.get('verify_url')})"
-    )
-
-
-@mcp.tool(title="Badge: issue", annotations=_MONEY)
-async def mt_issue_badge(
-    did: Annotated[
-        str,
-        Field(
-            description="The DID of the agent to issue a badge for, e.g. did:moltrust:a1b2c3d4e5f60718"
-        ),
-    ],
-    tier: Annotated[
-        str, Field(description="Badge tier — 'verified' or 'trusted'")
-    ] = "verified",
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
-    """Issue a Verified by MolTrust badge for an agent.
-
-    Tiers: 'verified' (score 40+, $5), 'trusted' (score 60+, $20).
-    Badge is valid for 1 year and auto-revokes if trust score drops.
-
-    Args:
-        did: The DID of the agent to issue a badge for
-        tier: Badge tier — 'verified' or 'trusted'
-    """
-    _problem = _check_did(did)
-    if _problem:
-        return _problem
-    assert ctx is not None
-    client = _client(ctx)
-    resp = await client.http.post(
-        "/identity/badge/issue",
-        json={"did": did, "tier": tier},
-    )
-    if resp.status_code != 200:
-        return f"Error: {resp.status_code} — {resp.text[:200]}"
-    data = resp.json()
-    return (
-        f"Badge Issued Successfully\n\n"
-        f"DID: {data.get('did')}\n"
-        f"Tier: {data.get('tier')}\n"
-        f"Trust Score: {data.get('trust_score')}\n"
-        f"Issued: {data.get('issued_at')}\n"
-        f"Expires: {data.get('expires_at')}\n"
-        f"VC Hash: {data.get('vc_hash')}\n\n"
-        f"Badge SVG: {data.get('badge_url')}\n"
-        f"Verify: {data.get('verify_url')}\n\n"
-        f"Embed in README:\n"
-        f"[![Verified by MolTrust]({data.get('badge_url')})]({data.get('verify_url')})"
     )
 
 

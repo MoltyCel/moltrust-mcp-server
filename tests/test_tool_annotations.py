@@ -27,7 +27,6 @@ MONEY = {
     "mt_travel_issue_vc",          # x402 5.00 USDC
     "mt_skill_issue_vc",           # x402 5.00 USDC
     "mt_fantasy_commit",           # 1 credit; anchor gas
-    "mt_issue_badge",              # 5 USDC per its own description
     "mt_issue_music_credential",   # anchor gas
     "mt_fantasy_history",          # 1 credit, although it only reads
 }
@@ -39,7 +38,6 @@ FREE_WRITE = {
     "mt_salesguard_register",
     "mt_create_interaction_proof",
     "mt_endorse_agent",
-    "mt_register_seed",
     "mt_skill_audit",
 }
 
@@ -48,7 +46,6 @@ IDEMPOTENT = {
     "mt_fantasy_commit",        # a repeat is a 409, and a 409 is not charged
     "mt_prediction_link",
     "mt_endorse_agent",
-    "mt_register_seed",
     "mt_skill_audit",
 }
 
