@@ -2023,50 +2023,6 @@ class TestMtSwarm:
         assert "TrustScout" in result
         assert "85.0" in result
 
-    @pytest.mark.asyncio
-    async def test_register_seed_success(self, mock_client):
-        mock_client.http.post = AsyncMock(
-            return_value=make_response(
-                200,
-                {
-                    "status": "registered",
-                    "did": "did:moltrust:new_seed",
-                    "label": "NewSeed",
-                    "base_score": 75.0,
-                },
-            )
-        )
-        ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_register_seed"].fn(
-            did="did:moltrust:new_seed",
-            label="NewSeed",
-            base_score=75.0,
-            admin_key="test_key",
-            ctx=ctx,
-        )
-        assert "Registered" in result
-        assert "NewSeed" in result
-        assert "75.0" in result
-
-    @pytest.mark.asyncio
-    async def test_register_seed_forbidden(self, mock_client):
-        mock_client.http.post = AsyncMock(
-            return_value=make_response(
-                403,
-                {
-                    "detail": "Forbidden",
-                },
-            )
-        )
-        ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_register_seed"].fn(
-            did="did:moltrust:new_seed",
-            label="NewSeed",
-            admin_key="wrong_key",
-            ctx=ctx,
-        )
-        assert "403" in result or "Forbidden" in result
-
 
 class TestSessionKeyIsolation:
     """The session api_key must be request-scoped — resolved per request, never

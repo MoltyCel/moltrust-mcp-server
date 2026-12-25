@@ -75,6 +75,16 @@ async def test_no_tool_requires_a_key_as_an_argument(tools):
     assert asking == []
 
 
+async def test_no_tool_is_for_the_operator_only(tools):
+    """mt_register_seed took MolTrust's admin key, which no user of the package has."""
+    admin = [
+        t.name
+        for t in tools
+        if "admin" in " ".join([t.title or "", t.description, *t.inputSchema["properties"]]).lower()
+    ]
+    assert admin == []
+
+
 async def test_music_credential_sends_the_key_of_the_connection(mock_client):  # noqa: F811
     """The route has required a key since it exists; the tool sent none, so every
     call answered 401."""
