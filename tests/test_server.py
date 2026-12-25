@@ -1386,15 +1386,25 @@ class TestMtSalesguard:
         assert "sha256:abc123" in result
 
     @pytest.mark.asyncio
-    async def test_salesguard_verify_not_found(self, mock_client):
+    async def test_salesguard_verify_unknown_product(self, mock_client):
+        """The answer of the route since moltguard#159, line by line.
+
+        No record means that nobody registered the ID. The tool prints that and
+        no risk level (ops FIX-SALESGUARD-TEXT-1223).
+        """
+        message = (
+            "No provenance record found for this product ID. This does not say "
+            "whether the product is genuine."
+        )
         mock_client.http.get = AsyncMock(
             return_value=make_response(
                 200,
                 {
                     "product_id": "UNKNOWN-999",
                     "verified": False,
-                    "risk_level": "HIGH",
-                    "message": "No provenance record found. This product may be counterfeit.",
+                    "status": "unknown",
+                    "risk_level": None,
+                    "message": message,
                 },
             )
         )
@@ -1403,9 +1413,43 @@ class TestMtSalesguard:
             product_id="UNKNOWN-999",
             ctx=ctx,
         )
-        assert "Verified: False" in result
-        assert "HIGH" in result
-        assert "counterfeit" in result
+        assert result.splitlines() == [
+            "Product: UNKNOWN-999",
+            "Verified: False",
+            "Status: unknown",
+            message,
+        ]
+
+    @pytest.mark.asyncio
+    async def test_salesguard_verify_adds_no_risk_level(self, mock_client):
+        """Without a level in the answer the tool makes none up."""
+        mock_client.http.get = AsyncMock(
+            return_value=make_response(200, {"product_id": "X", "verified": False})
+        )
+        result = await mcp._tool_manager._tools["mt_salesguard_verify"].fn(
+            product_id="X", ctx=make_ctx(mock_client)
+        )
+        assert "risk" not in result.lower()
+
+    @pytest.mark.asyncio
+    async def test_salesguard_verify_unproven_brand(self, mock_client):
+        """Control: a record of an unproven brand keeps its risk level."""
+        mock_client.http.get = AsyncMock(
+            return_value=make_response(
+                200,
+                {
+                    "product_id": "SKU-1",
+                    "verified": False,
+                    "risk_level": "MEDIUM",
+                    "message": "A provenance record exists.",
+                },
+            )
+        )
+        result = await mcp._tool_manager._tools["mt_salesguard_verify"].fn(
+            product_id="SKU-1", ctx=make_ctx(mock_client)
+        )
+        assert "Risk Level: MEDIUM" in result
+        assert "Status:" not in result
 
     @pytest.mark.asyncio
     async def test_salesguard_reseller_success(self, mock_client):
