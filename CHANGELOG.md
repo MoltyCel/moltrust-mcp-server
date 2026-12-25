@@ -55,7 +55,7 @@ No tool was added, removed or renamed.
 
 ## 1.3.2
 
-Released 2026-12-06.
+Released 2026-12-13.
 
 `mt_endorse_agent` accepts a credential that carries more than one proof.
 
