@@ -341,3 +341,29 @@ async def test_a_negative_finding_stays_a_result(api, name, index, body, says):
     is_error, text = await ask_once(name, CALLS[name][index])
     assert not is_error, text
     assert says in text
+
+
+async def test_a_finding_the_api_sends_with_a_404_stays_a_result(api):
+    """GET /guard/skill/verify/{hash} answers 404 for a hash without a credential."""
+    api.status = 404
+    api.body = {"verified": False, "message": "No VerifiedSkillCredential found"}
+    is_error, text = await ask_once("mt_skill_verify", CALLS["mt_skill_verify"][0])
+    assert not is_error, text
+    assert text == "NOT VERIFIED: No VerifiedSkillCredential found"
+
+
+async def test_a_refused_signature_leads_back_to_the_nonce(api):
+    """A 401 of this route is about the two signatures, not about an API key."""
+    api.status, api.body = 401, {"error": "invalid_wallet_signature"}
+    proof = {"nonce": "5e" * 32, "signatureB64url": "c2ln"}
+    signed = {"wallet_signature": "0x" + "1f" * 65, "proof": proof}
+    is_error, text = await ask_once(
+        "mt_prediction_link", {**CALLS["mt_prediction_link"][1], **signed}
+    )
+    assert is_error and "fresh nonce" in text and "register-usage" not in text
+
+
+async def test_a_route_that_is_switched_off_is_not_to_be_retried(api):
+    api.status, api.body = 503, {"error": "temporarily_disabled", "message": "off"}
+    is_error, text = await ask_once("mt_shopping_verify", CALLS["mt_shopping_verify"][0])
+    assert is_error and "do not retry now" in text

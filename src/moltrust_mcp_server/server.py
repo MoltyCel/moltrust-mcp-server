@@ -188,6 +188,14 @@ def _guard_headers(ctx) -> dict[str, str]:
 _SAME_AGAIN = "Repeating the call unchanged gives the same answer."
 
 
+def _json_object(resp: httpx.Response) -> dict:
+    try:
+        body = resp.json()
+    except ValueError:
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
 def _free_tier_text(body: object) -> "str | None":
     """The free tier a MoltGuard 402 names (`freeTier` in the body), so the caller
     sees the calls left instead of a payment blob."""
@@ -1939,9 +1947,10 @@ async def mt_skill_verify(
     """
     client = _client(ctx)
     resp = await client.http.get(f"{GUARD_PREFIX}/skill/verify/{skill_hash}")
-    if resp.status_code != 200:
+    data = _json_object(resp)
+    # The route sends its finding "no credential for this hash" with a 404.
+    if resp.status_code != 200 and data.get("verified") is not False:
         raise _refused(resp)
-    data = resp.json()
     if data.get("verified"):
         vc = data["credential"]
         sub = vc["credentialSubject"]
