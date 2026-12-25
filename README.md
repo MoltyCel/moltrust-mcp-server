@@ -8,7 +8,7 @@
 
 MCP server for [MolTrust](https://moltrust.ch) — Trust Infrastructure for AI Agents.
 
-61 tools at the hosted endpoint `https://api.moltrust.ch/mcp`, across 13 areas: identity and credentials, on-chain trust scoring, mandate conformance, swarm intelligence, verified badges, autonomous commerce, booking trust, agent skill verification, prediction market track records, fantasy lineup commitments, music provenance, brand and reseller provenance, and Amazon Ads verdicts — all through the [Model Context Protocol](https://modelcontextprotocol.io). The pip package carries 48 of them; the MolCheck verifier tools and the Amazon Ads tools run only at the hosted endpoint.
+64 tools at the hosted endpoint `https://api.moltrust.ch/mcp`, across 14 areas: identity and credentials, on-chain trust scoring, mandate conformance, swarm intelligence, verified badges, autonomous commerce, booking trust, agent skill verification, prediction market track records, fantasy lineup commitments, music provenance, brand and reseller provenance, Amazon Ads verdicts, and leak canaries — all through the [Model Context Protocol](https://modelcontextprotocol.io). The pip package carries 48 of them; the MolCheck verifier, Amazon Ads and leak canary tools run only at the hosted endpoint.
 
 ## Tools
 
@@ -110,16 +110,22 @@ The former names `moltproof_evidence`, `moltproof_mandate`, `moltproof_registry`
 - `ads_mandate_template` — Build an ads profile and its AAE mandate for one or more Amazon Ads accounts.
 - `ads_onboard` — How an agent starts with MolTrust Ads: verdicts (allow / hold / forbid) on Amazon Ads tool calls.
 
+### Leak Canaries (3 tools, hosted endpoint only)
+
+- `canary_events` — Your leak events, newest first, each signed by MolTrust.
+- `canary_issue` — Issue a leak canary for one counterparty: a credential that reports when someone else presents it.
+- `canary_list` — Your leak canaries, newest first, with the number of events so far.
+
 ## Setup
 
 Get an API key at [api.moltrust.ch/auth/signup](https://api.moltrust.ch/auth/signup).
 The read-only tools also work without one.
 
-### Hosted endpoint (all 61 tools)
+### Hosted endpoint (all 64 tools)
 
 The hosted endpoint is `https://api.moltrust.ch/mcp` (streamable HTTP). It serves
-every tool, including the MolCheck verifier and Amazon Ads tools that the pip package
-does not carry. Send the API key as the `X-API-Key` header.
+every tool, including the MolCheck verifier, Amazon Ads and leak canary tools that the
+pip package does not carry. Send the API key as the `X-API-Key` header.
 
 Claude Code:
 
@@ -162,7 +168,8 @@ The tool list and schemas are published at
 ### Local package (48 tools)
 
 The sections below run the pip package locally over stdio with `uvx`. It carries 48
-tools; the MolCheck verifier and Amazon Ads tools are only on the hosted endpoint.
+tools; the MolCheck verifier, Amazon Ads and leak canary tools are only on the hosted
+endpoint.
 
 ### Claude Code
 

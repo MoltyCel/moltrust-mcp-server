@@ -1,5 +1,37 @@
 # Changelog — moltrust-mcp-server
 
+## 1.3.5
+
+What the tools print about scores, badges and products, and which key they use.
+
+`moltrust_verify` shows the trust score as the API means it (#43, #47).
+
+- The score is printed as `/100`, the scale it is on. Until now it said `/5`.
+- A score the API withholds is shown as WITHHELD with the reason. Until now it
+  was `None/5`. A real 0 is still printed as 0.
+
+`mt_salesguard_verify` no longer calls an unknown product high risk (#49).
+
+- A product ID nobody has registered is answered with "Status: unknown" and no
+  risk level. Until now it was "Risk Level: HIGH" and a possible counterfeit.
+
+Keys, badges and dates (#43).
+
+- `mt_issue_music_credential` sends the API key of the connection. The route has
+  required one, so every call answered 401.
+- `mt_check_badge` reads `/identity/badge/{did}`; the route it called before does
+  not exist. The answer no longer has an `Expires in` line, because identity
+  badges do not expire.
+- `moltrust_register`, `moltrust_credential`, `mt_endorse_agent` and the music
+  tools print the dates of a credential. They read the v1 field names and printed
+  `None` for the v2 credentials the API issues.
+- `mt_create_interaction_proof` and `mt_endorse_agent` take the API key of the
+  connection. `api_key` and `endorser_api_key` still work and are optional.
+- Every tool has a title. Descriptions name the key, the price in credits, and
+  the four tools behind an x402 payment that send none.
+
+No tool was added, removed or renamed.
+
 ## 1.3.4
 
 Three fixes: what the prediction tools print, how a wallet is linked to a DID,
