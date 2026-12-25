@@ -312,6 +312,25 @@ async def test_the_wait_the_api_names_is_passed_on(api):
     assert "37 seconds" in text
 
 
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "Registration limit exceeded: max 2 per API key per hour",
+        "Registration limit for this network reached (max 2 new agents per IPv4 /24 "
+        "or IPv6 /64 per 24h).",
+    ],
+)
+async def test_a_registration_limit_is_the_one_the_api_names(api, reason):
+    """The tool named a limit of its own (5) and advised to retry after a minute,
+    while the limits run for an hour or a day."""
+    api.status, api.body = 429, {"detail": reason}
+    is_error, text = await ask_once(
+        "moltrust_register", CALLS["moltrust_register"][0]
+    )
+    assert is_error and reason in text, text
+    assert "Max 5" not in text and "a minute" not in text, text
+
+
 async def test_a_failed_write_is_not_repeated_blindly(api):
     """A 5xx says nothing about whether the credits already moved."""
     api.status, api.body = 500, {"detail": REASON}
