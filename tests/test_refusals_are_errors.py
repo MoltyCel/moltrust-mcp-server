@@ -221,6 +221,16 @@ async def test_an_error_inside_a_200_is_an_error_too(api, name):
     assert "not_done" in text
 
 
+async def test_a_403_says_where_a_valid_key_comes_from(api):
+    # The API answers 403 to a key it does not know, also where no DID is named.
+    api.status, api.body = 403, {"detail": "Invalid API key"}
+    is_error, text = await ask_once(
+        "moltrust_register", CALLS["moltrust_register"][0]
+    )
+    assert is_error and "valid MolTrust API key" in text, text
+    assert "/identity/register-usage" in text and "DID" in text
+
+
 NEEDS_A_KEY = [
     ("moltrust_register", 0),
     ("moltrust_rate", 0),
