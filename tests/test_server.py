@@ -1615,7 +1615,7 @@ class TestMtFantasy:
     @pytest.mark.asyncio
     async def test_fantasy_commit_invalid_json(self, mock_client):
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_fantasy_commit"].fn(
+        result = await refusal(mcp._tool_manager._tools["mt_fantasy_commit"].fn(
             agent_did="did:moltrust:a1b2c3d4e5f67890",
             contest_id="test",
             platform="draftkings",
@@ -1623,7 +1623,7 @@ class TestMtFantasy:
             contest_start_iso="2026-11-29T13:00:00Z",
             lineup_json="not valid json",
             ctx=ctx,
-        )
+        ))
         assert "Error" in result
         assert "JSON" in result
 
@@ -2097,8 +2097,8 @@ class TestSessionKeyIsolation:
     async def test_no_key_message_names_the_registration_call(self, mock_client):
         """Until 2026-12-23 the message sent the caller to https://api.moltrust.ch,
         which answers 404. It names the call that returns a key: method and path."""
-        result = await mcp._tool_manager._tools["moltrust_register"].fn(
-            display_name="x", platform="test", ctx=make_ctx(mock_client, api_key=None))
+        result = await refusal(mcp._tool_manager._tools["moltrust_register"].fn(
+            display_name="x", platform="test", ctx=make_ctx(mock_client, api_key=None)))
         assert re.findall(r"(?:(\w+) )?(https?://[^\s,;)]+)", result) == [
             ("POST", "https://api.moltrust.ch/identity/register-usage")]
 
@@ -2106,8 +2106,8 @@ class TestSessionKeyIsolation:
     async def test_no_key_message_does_not_invite_a_key_in_the_url(self, mock_client):
         """The server reads the key from X-API-Key or a Bearer header only; a key
         in the query string is ignored and ends up in access logs on the way."""
-        result = await mcp._tool_manager._tools["moltrust_register"].fn(
-            display_name="x", platform="test", ctx=make_ctx(mock_client, api_key=None))
+        result = await refusal(mcp._tool_manager._tools["moltrust_register"].fn(
+            display_name="x", platform="test", ctx=make_ctx(mock_client, api_key=None)))
         assert "api_key=" not in result
         assert "X-API-Key" in result and "Bearer" in result
 
