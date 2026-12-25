@@ -1603,13 +1603,12 @@ async def moltguard_credential_verify(
         f"{GUARD_PREFIX}/api/credential/verify",
         json={"jws": jws},
     )
-    if resp.status_code == 503 and "revocation_status_unavailable" in resp.text:
-        return (
-            "NO VERDICT — the revocation status could not be read.\n\n"
-            "error: revocation_status_unavailable\nNext step: call again later."
-        )
     if resp.status_code != 200:
-        raise _refused(resp)
+        unread = (
+            resp.status_code == 503 and "revocation_status_unavailable" in resp.text
+        )
+        note = "NO VERDICT — the revocation status could not be read." if unread else ""
+        raise _refused(resp, note=note)
     data = resp.json()
     if data.get("valid") is True:
         return f"VALID credential\n\n{_fmt(data['payload'])}"
