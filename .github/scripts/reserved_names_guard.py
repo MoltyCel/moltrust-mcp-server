@@ -7,7 +7,7 @@ message. Occurrences that existed when the guard was introduced are listed in
 
 Modes:
   ci                 all tracked files at HEAD, plus commit messages in $GUARD_RANGE
-                     (e.g. "base..head") if set
+                     (e.g. "base..head") if set; since main if the base is missing
   staged             files staged for commit (pre-commit hook)
   msg <file>         one commit message file (commit-msg hook)
   baseline           print baseline lines for every current occurrence
@@ -46,6 +46,7 @@ def reserved(line: str, path: str = "") -> bool:
 
 BASELINE = ".github/reserved-names-baseline"
 MAX_BYTES = 2_000_000
+MAIN = "origin/main"
 
 
 def _h(*parts: str) -> str:
@@ -92,6 +93,22 @@ def _staged():
             yield path, blob
 
 
+def _commits(rng: str) -> list:
+    """Commits in "base..head", or since main if the checkout does not have the base.
+
+    The base is missing after a force push (the old commit is gone) and on the first push
+    of a branch (all zeros). If main is missing too, git fails and so does the check.
+    """
+    base, _, head = rng.partition("..")
+    known = subprocess.run(["git", "rev-parse", "--verify", "--quiet", base + "^{commit}"],
+                           capture_output=True).returncode == 0
+    if known:
+        return _git("rev-list", rng).split()
+    print(f"base {base[:12]} is not in this checkout, comparing with {MAIN}")
+    # Nothing since main: the push may have rewritten main itself, so read all of it.
+    return (_git("rev-list", f"{MAIN}..{head}") or _git("rev-list", head)).split()
+
+
 def _report(hits) -> int:
     allowed = _baseline()
     new = [loc for h, loc in hits if h not in allowed]
@@ -124,8 +141,8 @@ def main(argv) -> int:
     hits = [x for path, data in _tracked() for x in _scan_file(path, data)]
     rc = _report(hits)
     rng = os.environ.get("GUARD_RANGE", "")
-    if rng and not rng.startswith("0000000"):
-        for sha in _git("rev-list", rng).split():
+    if rng:
+        for sha in _commits(rng):
             if any(reserved(ln) for ln in _git("log", "-1", "--format=%B", sha).splitlines()):
                 print(f"reserved identifier in the message of commit {sha[:12]}",
                       file=sys.stderr)
