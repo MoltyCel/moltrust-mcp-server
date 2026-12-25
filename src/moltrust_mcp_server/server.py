@@ -2139,7 +2139,8 @@ async def mt_salesguard_verify(
 
     Checks whether a product ID has a valid ProductProvenanceCredential
     issued by an authorized brand. Returns brand info, credential hash,
-    Base anchor, and risk level.
+    Base anchor, and risk level. An ID nobody has registered is answered
+    with status "unknown" and no risk level.
 
     Args:
         product_id: Product identifier (e.g. "AIRMAX-90-WHITE-43")
@@ -2154,8 +2155,12 @@ async def mt_salesguard_verify(
     lines = [
         f"Product: {data.get('product_id', product_id)}",
         f"Verified: {data.get('verified', False)}",
-        f"Risk Level: {data.get('risk_level', 'UNKNOWN')}",
     ]
+    # Nobody registered the ID: status "unknown" and no risk level.
+    if data.get("status"):
+        lines.append(f"Status: {data['status']}")
+    if data.get("risk_level"):
+        lines.append(f"Risk Level: {data['risk_level']}")
     if data.get("verified"):
         brand = data.get("brand", {})
         lines.append(f"Brand: {brand.get('name', '?')}")
