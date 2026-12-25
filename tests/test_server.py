@@ -1624,8 +1624,7 @@ class TestMtFantasy:
             lineup_json="not valid json",
             ctx=ctx,
         ))
-        assert "Error" in result
-        assert "JSON" in result
+        assert "lineup_json" in result and "JSON" in result
 
     @pytest.mark.asyncio
     async def test_fantasy_verify_success(self, mock_client):
