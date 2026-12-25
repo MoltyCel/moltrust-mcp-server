@@ -20,7 +20,7 @@ Where to submit `moltrust-mcp-server` for maximum discoverability.
 | 5 | punkpeye/awesome-mcp-servers | https://github.com/punkpeye/awesome-mcp-servers | PR (alphabetical, per CONTRIBUTING.md) | HIGH |
 | 6 | mcp.so | https://mcp.so/ | GitHub Issue at chatmcp/mcp-directory | HIGH |
 | 7 | Glama.ai | https://glama.ai/mcp/servers | Synced from GitHub / Discord | HIGH |
-| 8 | Smithery.ai | https://smithery.ai/ | CLI (`smithery mcp publish`) + smithery.yaml | HIGH |
+| 8 | Smithery.ai | https://smithery.ai/ | Closed: no new servers since 2026-10-19, our listing is gone (404 on 2026-12-23) | NONE |
 | 9 | PulseMCP | https://www.pulsemcp.com/servers | Web form at /use-cases/submit | HIGH |
 | 10 | mcpservers.org | https://mcpservers.org/ | Web form at /submit | HIGH |
 | 11 | Docker MCP Catalog | https://hub.docker.com/mcp | PR to docker/mcp-registry | HIGH |
@@ -106,16 +106,15 @@ Where to submit `moltrust-mcp-server` for maximum discoverability.
 2. modelcontextprotocol/servers (PR)
 3. punkpeye/awesome-mcp-servers (PR)
 4. mcp.so (GitHub Issue)
-5. Smithery.ai (CLI)
-6. Glama.ai (Discord/sync)
-7. PulseMCP (web form)
-8. mcpservers.org (web form)
-9. Docker MCP Catalog (PR)
-10. Cline Marketplace (GitHub Issue)
-11. Claude Connectors (web form)
-12. LobeHub (web form)
-13. Product Hunt (scheduled launch)
-14. Hacker News (Show HN)
-15. Reddit (r/mcp, r/ClaudeAI)
-16. Remaining MEDIUM entries
-17. Remaining LOW entries
+5. Glama.ai (Discord/sync)
+6. PulseMCP (web form)
+7. mcpservers.org (web form)
+8. Docker MCP Catalog (PR)
+9. Cline Marketplace (GitHub Issue)
+10. Claude Connectors (web form)
+11. LobeHub (web form)
+12. Product Hunt (scheduled launch)
+13. Hacker News (Show HN)
+14. Reddit (r/mcp, r/ClaudeAI)
+15. Remaining MEDIUM entries
+16. Remaining LOW entries
