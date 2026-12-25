@@ -10,6 +10,7 @@ import json
 from unittest.mock import AsyncMock
 
 import pytest
+from mcp.server.fastmcp.exceptions import ToolError
 
 from moltrust_mcp_server.server import mcp
 
@@ -65,9 +66,11 @@ async def test_a_reason_this_version_does_not_know_is_passed_on(verify):
 
 
 async def test_no_verdict_when_the_revocation_status_cannot_be_read(verify):
-    out = await verify(503, {"valid": None, "error": "revocation_status_unavailable"})
-    assert out.startswith("NO VERDICT") and "revocation_status_unavailable" in out, out
-    assert "VALID" not in out
+    with pytest.raises(ToolError) as refused:
+        await verify(503, {"valid": None, "error": "revocation_status_unavailable"})
+    out = str(refused.value)
+    assert "NO VERDICT" in out and "revocation_status_unavailable" in out, out
+    assert "Next step: " in out and "VALID" not in out, out
 
 
 async def test_a_valid_credential_returns_its_payload(verify):

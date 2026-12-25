@@ -221,6 +221,17 @@ async def test_an_error_inside_a_200_is_an_error_too(api, name):
     assert "not_done" in text
 
 
+async def test_a_verdict_moltguard_could_not_reach_is_an_error(api):
+    """The one refusal with a branch of its own, so the body above never reaches it."""
+    api.status = 503
+    api.body = {"valid": None, "error": "revocation_status_unavailable"}
+    is_error, text = await ask_once(
+        "moltguard_credential_verify", CALLS["moltguard_credential_verify"][0]
+    )
+    assert is_error, text
+    assert "NO VERDICT" in text and "Next step: " in text, text
+
+
 async def test_a_403_says_where_a_valid_key_comes_from(api):
     # The API answers 403 to a key it does not know, also where no DID is named.
     api.status, api.body = 403, {"detail": "Invalid API key"}
