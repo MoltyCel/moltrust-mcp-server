@@ -1604,9 +1604,10 @@ async def moltguard_credential_verify(
         json={"jws": jws},
     )
     if resp.status_code == 503 and "revocation_status_unavailable" in resp.text:
-        return (
-            "NO VERDICT — the revocation status could not be read.\n\n"
-            "error: revocation_status_unavailable\nNext step: call again later."
+        raise _refused(
+            resp,
+            "NO VERDICT — the revocation status could not be read.",
+            "call again later.",
         )
     if resp.status_code != 200:
         raise _refused(resp)
