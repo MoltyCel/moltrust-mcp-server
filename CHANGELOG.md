@@ -2,7 +2,20 @@
 
 ## 1.3.5
 
-What the tools print about scores, badges and products, and which key they use.
+What the tools print about scores, badges, products and credentials, how they
+report a refused call, and which key they use.
+
+A refused call is an error, not a result (#50, #56).
+
+- Every tool sets `isError` when the API refuses the call, when the API key is
+  missing and when an argument cannot be used. Until now the refusal came back
+  as ordinary text. Clients see "Error executing tool <name>:" before the text.
+- The text names the next step, for example how to get a key or how long to wait.
+- A finding stays a result: an invalid credential, a withheld score, an empty list.
+- `mt_skill_verify` answers "NOT VERIFIED" for a hash without a credential.
+  Until now it was "Error 404".
+- `moltrust_register` passes on the registration limit the API names. Until now
+  it said 5 per hour, whichever limit applied.
 
 Two tools that could not work are gone (#48). The package has 46 tools.
 
@@ -22,6 +35,20 @@ Two tools that could not work are gone (#48). The package has 46 tools.
 - A product ID nobody has registered is answered with "Status: unknown" and no
   risk level. Version 1.3.4 prints "Risk Level: None" for it, and printed
   "Risk Level: HIGH" until the API changed on 25 December 2026.
+
+`mt_prediction_link` names the text the key of the DID signs (#54).
+
+- The text carries the purpose `/prediction/wallet-link` and the audience
+  `api.moltrust.ch`. Until now the tool asked for a signature over the nonce
+  alone, which the route has answered with 401 `nonce_only_signature` since
+  2026-12-25.
+
+`moltguard_credential_verify` names the reason a credential is refused (#54, #56).
+
+- `expired`, or `subject_revoked` with the DID, the time and the reason of the
+  revocation. Until now every refusal read "signature verification failed".
+- When the revocation status cannot be read, the call is an error that says
+  "NO VERDICT".
 
 Keys, badges and dates (#43).
 
