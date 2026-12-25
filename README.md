@@ -8,7 +8,7 @@
 
 MCP server for [MolTrust](https://moltrust.ch) — Trust Infrastructure for AI Agents.
 
-64 tools at the hosted endpoint `https://api.moltrust.ch/mcp`, across 14 areas: identity and credentials, on-chain trust scoring, mandate conformance, swarm intelligence, verified badges, autonomous commerce, booking trust, agent skill verification, prediction market track records, fantasy lineup commitments, music provenance, brand and reseller provenance, Amazon Ads verdicts, and leak canaries — all through the [Model Context Protocol](https://modelcontextprotocol.io). The pip package carries 48 of them; the MolCheck verifier, Amazon Ads and leak canary tools run only at the hosted endpoint.
+62 tools at the hosted endpoint `https://api.moltrust.ch/mcp`, across 14 areas: identity and credentials, on-chain trust scoring, mandate conformance, swarm intelligence, verified badges, autonomous commerce, booking trust, agent skill verification, prediction market track records, fantasy lineup commitments, music provenance, brand and reseller provenance, Amazon Ads verdicts, and leak canaries — all through the [Model Context Protocol](https://modelcontextprotocol.io). The pip package carries 46 of them; the MolCheck verifier, Amazon Ads and leak canary tools run only at the hosted endpoint.
 
 ## Tools
 
@@ -47,18 +47,16 @@ MCP server for [MolTrust](https://moltrust.ch) — Trust Infrastructure for AI A
 The former names `moltproof_evidence`, `moltproof_mandate`, `moltproof_registry`, `moltproof_verdict` and
 `moltproof_verify` still answer as deprecated aliases of the same tools, so `tools/list` shows 10 entries here.
 
-### Swarm Intelligence (4 tools)
+### Swarm Intelligence (3 tools)
 
 - `mt_get_swarm_graph` — Get the trust propagation graph for an agent (2 hops).
 - `mt_get_swarm_stats` — Get global Swarm Intelligence statistics.
 - `mt_get_trust_score` — Get the Swarm Intelligence Trust Score for an agent (Phase 2).
-- `mt_register_seed` — Register a trusted seed agent in the Swarm Intelligence network (admin only).
 
-### Verified Badges (3 tools)
+### Verified Badges (2 tools)
 
 - `mt_check_badge` — Quick check: is this agent badge-verified by MolTrust?
 - `mt_get_badge` — Get the Verified by MolTrust badge status for an agent.
-- `mt_issue_badge` — Issue a Verified by MolTrust badge for an agent.
 
 ### MT Shopping — Autonomous Commerce (3 tools)
 
@@ -121,7 +119,7 @@ The former names `moltproof_evidence`, `moltproof_mandate`, `moltproof_registry`
 Get an API key at [api.moltrust.ch/auth/signup](https://api.moltrust.ch/auth/signup).
 The read-only tools also work without one.
 
-### Hosted endpoint (all 64 tools)
+### Hosted endpoint (all 62 tools)
 
 The hosted endpoint is `https://api.moltrust.ch/mcp` (streamable HTTP). It serves
 every tool, including the MolCheck verifier, Amazon Ads and leak canary tools that the
@@ -165,9 +163,9 @@ OpenCode (`opencode.json`):
 The tool list and schemas are published at
 [api.moltrust.ch/.well-known/mcp/server-card.json](https://api.moltrust.ch/.well-known/mcp/server-card.json).
 
-### Local package (48 tools)
+### Local package (46 tools)
 
-The sections below run the pip package locally over stdio with `uvx`. It carries 48
+The sections below run the pip package locally over stdio with `uvx`. It carries 46
 tools; the MolCheck verifier, Amazon Ads and leak canary tools are only on the hosted
 endpoint.
 

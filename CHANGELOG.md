@@ -4,6 +4,13 @@
 
 What the tools print about scores, badges and products, and which key they use.
 
+Two tools that could not work are gone (#48). The package has 46 tools.
+
+- **`mt_issue_badge` removed.** It posted to `/identity/badge/issue`, which the
+  API does not have (405). `mt_get_badge` and `mt_check_badge` read a badge.
+- **`mt_register_seed` removed.** It needs MolTrust's admin key, which no user
+  of the package has.
+
 `moltrust_verify` shows the trust score as the API means it (#43, #47).
 
 - The score is printed as `/100`, the scale it is on. Until now it said `/5`.
@@ -13,7 +20,8 @@ What the tools print about scores, badges and products, and which key they use.
 `mt_salesguard_verify` no longer calls an unknown product high risk (#49).
 
 - A product ID nobody has registered is answered with "Status: unknown" and no
-  risk level. Until now it was "Risk Level: HIGH" and a possible counterfeit.
+  risk level. Version 1.3.4 prints "Risk Level: None" for it, and printed
+  "Risk Level: HIGH" until the API changed on 25 December 2026.
 
 Keys, badges and dates (#43).
 
@@ -29,8 +37,6 @@ Keys, badges and dates (#43).
   connection. `api_key` and `endorser_api_key` still work and are optional.
 - Every tool has a title. Descriptions name the key, the price in credits, and
   the four tools behind an x402 payment that send none.
-
-No tool was added, removed or renamed.
 
 ## 1.3.4
 
