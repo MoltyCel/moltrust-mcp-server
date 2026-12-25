@@ -1,4 +1,12 @@
 import pytest
+from mcp.server.fastmcp.exceptions import ToolError
+
+
+async def refusal(call) -> str:
+    """The text of a call the tool has to refuse. A returned text fails the test."""
+    with pytest.raises(ToolError) as caught:
+        await call
+    return str(caught.value)
 
 
 @pytest.fixture(autouse=True)

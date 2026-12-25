@@ -20,6 +20,8 @@ from moltrust_mcp_server.server import (
     mcp,
 )
 
+from .conftest import refusal
+
 DID = "did:moltrust:a1b2c3d4e5f60718"
 WALLET = "0x1234567890abcdef1234567890abcdef12345678"
 
@@ -166,7 +168,7 @@ class TestFreeTier:
     @pytest.mark.asyncio
     async def test_402_names_the_free_tier(self, mock_client):
         mock_client.http.get = AsyncMock(return_value=response(402, FREE_402))
-        out = await tool("moltguard_sybil").fn(address=WALLET, ctx=ctx_for(mock_client))
+        out = await refusal(tool("moltguard_sybil").fn(address=WALLET, ctx=ctx_for(mock_client)))
         assert "Free calls left this month: 0" in out
         assert "10 free calls" in out
         assert "Attestation (free)" in out
@@ -174,13 +176,13 @@ class TestFreeTier:
     @pytest.mark.asyncio
     async def test_402_without_block_stays_raw(self, mock_client):
         mock_client.http.get = AsyncMock(return_value=response(402, {"x": 1}))
-        out = await tool("moltguard_market").fn(
+        out = await refusal(tool("moltguard_market").fn(
             market_id="123", ctx=ctx_for(mock_client)
-        )
+        ))
         assert out.startswith("Error 402")
 
     @pytest.mark.asyncio
     async def test_other_errors_unchanged(self, mock_client):
         mock_client.http.get = AsyncMock(return_value=response(400, {}))
-        out = await tool("moltguard_detail").fn(address=WALLET, ctx=ctx_for(mock_client))
+        out = await refusal(tool("moltguard_detail").fn(address=WALLET, ctx=ctx_for(mock_client)))
         assert out.startswith("Error 400")

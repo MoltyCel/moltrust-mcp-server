@@ -12,6 +12,7 @@ import pytest
 
 from moltrust_mcp_server.server import mcp
 
+from .conftest import refusal
 from .test_server import make_ctx, make_response, mock_client  # noqa: F401
 
 DID = "did:moltrust:d34ed796a4dc4698"
@@ -101,14 +102,14 @@ async def test_music_credential_sends_the_key_of_the_connection(mock_client):  #
 
 
 async def test_music_credential_without_a_key_names_the_way_to_one(mock_client):  # noqa: F811
-    out = await tool("mt_issue_music_credential")(
+    out = await refusal(tool("mt_issue_music_credential")(
         agent_did=DID,
         tool="Suno",
         human_oversight="true",
         rights="CC-BY",
         track_title="t",
         ctx=make_ctx(mock_client, api_key=None),
-    )
+    ))
     assert "No MolTrust API key" in out
     mock_client.http.post.assert_not_called()
 
@@ -166,9 +167,9 @@ async def test_interaction_proof_and_endorsement_take_the_key_of_the_connection(
 
 
 async def test_interaction_proof_without_any_key_names_the_way_to_one(mock_client):  # noqa: F811
-    out = await tool("mt_create_interaction_proof")(
+    out = await refusal(tool("mt_create_interaction_proof")(
         agent_a=DID, agent_b="did:moltrust:b", ctx=make_ctx(mock_client, api_key=None)
-    )
+    ))
     assert "No MolTrust API key" in out
     mock_client.http.post.assert_not_called()
 
