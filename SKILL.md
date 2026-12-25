@@ -1,7 +1,7 @@
 # MolTrust MCP Server
 
 ## Purpose
-MCP server providing 45 tools for AI agent trust verification, identity, and reputation scoring.
+MCP server providing 46 tools for AI agent trust verification, identity, and reputation scoring.
 
 ## Capabilities
 - W3C DID identity resolution
@@ -10,7 +10,7 @@ MCP server providing 45 tools for AI agent trust verification, identity, and rep
 - Multi-vertical credential support (Shopping, Travel, Skill, Prediction, Salesguard, Fantasy)
 
 ## Tools
-45 MCP tools across 7 verticals.
+46 MCP tools across 7 verticals.
 
 ## Author
 CryptoKRI GmbH, Zurich, Switzerland

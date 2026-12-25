@@ -1,5 +1,70 @@
 # Changelog — moltrust-mcp-server
 
+## 1.3.5
+
+What the tools print about scores, badges, products and credentials, how they
+report a refused call, and which key they use.
+
+A refused call is an error, not a result (#50, #56).
+
+- Every tool sets `isError` when the API refuses the call, when the API key is
+  missing and when an argument cannot be used. Until now the refusal came back
+  as ordinary text. Clients see "Error executing tool <name>:" before the text.
+- The text names the next step, for example how to get a key or how long to wait.
+- A finding stays a result: an invalid credential, a withheld score, an empty list.
+- `mt_skill_verify` answers "NOT VERIFIED" for a hash without a credential.
+  Until now it was "Error 404".
+- `moltrust_register` passes on the registration limit the API names. Until now
+  it said 5 per hour, whichever limit applied.
+
+Two tools that could not work are gone (#48). The package has 46 tools.
+
+- **`mt_issue_badge` removed.** It posted to `/identity/badge/issue`, which the
+  API does not have (405). `mt_get_badge` and `mt_check_badge` read a badge.
+- **`mt_register_seed` removed.** It needs MolTrust's admin key, which no user
+  of the package has.
+
+`moltrust_verify` shows the trust score as the API means it (#43, #47).
+
+- The score is printed as `/100`, the scale it is on. Until now it said `/5`.
+- A score the API withholds is shown as WITHHELD with the reason. Until now it
+  was `None/5`. A real 0 is still printed as 0.
+
+`mt_salesguard_verify` no longer calls an unknown product high risk (#49).
+
+- A product ID nobody has registered is answered with "Status: unknown" and no
+  risk level. Version 1.3.4 prints "Risk Level: None" for it, and printed
+  "Risk Level: HIGH" until the API changed on 25 December 2026.
+
+`mt_prediction_link` names the text the key of the DID signs (#54).
+
+- The text carries the purpose `/prediction/wallet-link` and the audience
+  `api.moltrust.ch`. Until now the tool asked for a signature over the nonce
+  alone, which the route has answered with 401 `nonce_only_signature` since
+  2026-12-25.
+
+`moltguard_credential_verify` names the reason a credential is refused (#54, #56).
+
+- `expired`, or `subject_revoked` with the DID, the time and the reason of the
+  revocation. Until now every refusal read "signature verification failed".
+- When the revocation status cannot be read, the call is an error that says
+  "NO VERDICT".
+
+Keys, badges and dates (#43).
+
+- `mt_issue_music_credential` sends the API key of the connection. The route has
+  required one, so every call answered 401.
+- `mt_check_badge` reads `/identity/badge/{did}`; the route it called before does
+  not exist. The answer no longer has an `Expires in` line, because identity
+  badges do not expire.
+- `moltrust_register`, `moltrust_credential`, `mt_endorse_agent` and the music
+  tools print the dates of a credential. They read the v1 field names and printed
+  `None` for the v2 credentials the API issues.
+- `mt_create_interaction_proof` and `mt_endorse_agent` take the API key of the
+  connection. `api_key` and `endorser_api_key` still work and are optional.
+- Every tool has a title. Descriptions name the key, the price in credits, and
+  the four tools behind an x402 payment that send none.
+
 ## 1.3.4
 
 Three fixes: what the prediction tools print, how a wallet is linked to a DID,
