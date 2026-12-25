@@ -19,6 +19,8 @@ import pytest
 
 from moltrust_mcp_server.server import MolTrustClient, mcp
 
+from .conftest import refusal
+
 ADDRESS = "0x" + "aB" * 20
 DID = "did:moltrust:a1b2c3d4e5f60718"
 NONCE = "5e" * 32
@@ -125,8 +127,8 @@ async def test_a_did_without_both_proofs_gets_what_to_sign(proofs):
 @pytest.mark.asyncio
 async def test_a_failed_challenge_is_reported():
     route = Route(challenge_status=503)
-    text = await call(route, did=DID)
-    assert text.startswith("Error 503") and route.posts == []
+    text = await refusal(call(route, did=DID))
+    assert "Error 503" in text and route.posts == []
 
 
 @pytest.mark.asyncio

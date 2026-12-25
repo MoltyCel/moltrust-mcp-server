@@ -12,6 +12,8 @@ from moltrust_mcp_server.server import (
     MolTrustClient,
 )
 
+from .conftest import refusal
+
 
 @pytest.fixture
 def mock_client():
@@ -84,22 +86,22 @@ class TestMoltrustRegister:
     @pytest.mark.asyncio
     async def test_register_no_api_key(self, mock_client):
         ctx = make_ctx(mock_client, api_key=None)
-        result = await mcp._tool_manager._tools["moltrust_register"].fn(
+        result = await refusal(mcp._tool_manager._tools["moltrust_register"].fn(
             display_name="test",
             platform="test",
             ctx=ctx,
-        )
+        ))
         assert "No MolTrust API key" in result
 
     @pytest.mark.asyncio
     async def test_register_duplicate(self, mock_client):
         mock_client.http.post = AsyncMock(return_value=make_response(409, {}))
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_register"].fn(
+        result = await refusal(mcp._tool_manager._tools["moltrust_register"].fn(
             display_name="dup-agent",
             platform="test",
             ctx=ctx,
-        )
+        ))
         assert "Duplicate" in result
 
 
@@ -174,12 +176,12 @@ class TestMoltrustRate:
     @pytest.mark.asyncio
     async def test_rate_invalid_score(self, mock_client):
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_rate"].fn(
+        result = await refusal(mcp._tool_manager._tools["moltrust_rate"].fn(
             from_did="did:moltrust:aaaaaaaaaaaaaaaa",
             to_did="did:moltrust:bbbbbbbbbbbbbbbb",
             score=6,
             ctx=ctx,
-        )
+        ))
         assert "between 1 and 5" in result
 
 
@@ -239,10 +241,10 @@ class TestMoltrustCredential:
     @pytest.mark.asyncio
     async def test_invalid_action(self, mock_client):
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_credential"].fn(
+        result = await refusal(mcp._tool_manager._tools["moltrust_credential"].fn(
             action="delete",
             ctx=ctx,
-        )
+        ))
         assert "issue" in result and "verify" in result
 
 
@@ -288,9 +290,9 @@ class TestMoltrustDepositInfo:
         mock_client.http.get = AsyncMock(return_value=make_response(500, {}))
 
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_deposit_info"].fn(
+        result = await refusal(mcp._tool_manager._tools["moltrust_deposit_info"].fn(
             ctx=ctx,
-        )
+        ))
         assert "Error 500" in result
 
 
@@ -324,31 +326,31 @@ class TestMoltrustClaimDeposit:
     @pytest.mark.asyncio
     async def test_claim_no_api_key(self, mock_client):
         ctx = make_ctx(mock_client, api_key=None)
-        result = await mcp._tool_manager._tools["moltrust_claim_deposit"].fn(
+        result = await refusal(mcp._tool_manager._tools["moltrust_claim_deposit"].fn(
             tx_hash="0x" + "a1" * 32,
             did="did:moltrust:abc123def4567890",
             ctx=ctx,
-        )
+        ))
         assert "No MolTrust API key" in result
 
     @pytest.mark.asyncio
     async def test_claim_invalid_tx_hash_no_prefix(self, mock_client):
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_claim_deposit"].fn(
+        result = await refusal(mcp._tool_manager._tools["moltrust_claim_deposit"].fn(
             tx_hash="a1" * 32,
             did="did:moltrust:abc123def4567890",
             ctx=ctx,
-        )
+        ))
         assert "0x-prefixed" in result
 
     @pytest.mark.asyncio
     async def test_claim_invalid_tx_hash_too_short(self, mock_client):
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_claim_deposit"].fn(
+        result = await refusal(mcp._tool_manager._tools["moltrust_claim_deposit"].fn(
             tx_hash="0xabc",
             did="did:moltrust:abc123def4567890",
             ctx=ctx,
-        )
+        ))
         assert "0x-prefixed" in result
 
     @pytest.mark.asyncio
@@ -356,11 +358,11 @@ class TestMoltrustClaimDeposit:
         mock_client.http.post = AsyncMock(return_value=make_response(409, {}))
 
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_claim_deposit"].fn(
+        result = await refusal(mcp._tool_manager._tools["moltrust_claim_deposit"].fn(
             tx_hash="0x" + "a1" * 32,
             did="did:moltrust:abc123def4567890",
             ctx=ctx,
-        )
+        ))
         assert "already been claimed" in result
 
     @pytest.mark.asyncio
@@ -375,12 +377,12 @@ class TestMoltrustClaimDeposit:
         )
 
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_claim_deposit"].fn(
+        result = await refusal(mcp._tool_manager._tools["moltrust_claim_deposit"].fn(
             tx_hash="0x" + "a1" * 32,
             did="did:moltrust:abc123def4567890",
             ctx=ctx,
-        )
-        assert "Forbidden" in result
+        ))
+        assert "Error 403" in result
 
 
 class TestMoltrustStats:
@@ -410,9 +412,9 @@ class TestMoltrustStats:
         mock_client.http.get = AsyncMock(return_value=make_response(503, {}))
 
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_stats"].fn(
+        result = await refusal(mcp._tool_manager._tools["moltrust_stats"].fn(
             ctx=ctx,
-        )
+        ))
         assert "Error 503" in result
 
 
@@ -467,10 +469,10 @@ class TestMoltrustDepositHistory:
     @pytest.mark.asyncio
     async def test_history_no_api_key(self, mock_client):
         ctx = make_ctx(mock_client, api_key=None)
-        result = await mcp._tool_manager._tools["moltrust_deposit_history"].fn(
+        result = await refusal(mcp._tool_manager._tools["moltrust_deposit_history"].fn(
             did="did:moltrust:abc123def4567890",
             ctx=ctx,
-        )
+        ))
         assert "No MolTrust API key" in result
 
     @pytest.mark.asyncio
@@ -485,11 +487,11 @@ class TestMoltrustDepositHistory:
         )
 
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_deposit_history"].fn(
+        result = await refusal(mcp._tool_manager._tools["moltrust_deposit_history"].fn(
             did="did:moltrust:abc123def4567890",
             ctx=ctx,
-        )
-        assert "Forbidden" in result
+        ))
+        assert "Error 403" in result
 
 
 class TestMoltguardScore:
@@ -518,10 +520,10 @@ class TestMoltguardScore:
     async def test_score_error(self, mock_client):
         mock_client.http.get = AsyncMock(return_value=make_response(400, {}))
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltguard_score"].fn(
+        result = await refusal(mcp._tool_manager._tools["moltguard_score"].fn(
             address="invalid",
             ctx=ctx,
-        )
+        ))
         assert "Error 400" in result
 
 
@@ -1021,20 +1023,20 @@ class TestMoltrustErc8004:
     async def test_card_not_found(self, mock_client):
         mock_client.http.get = AsyncMock(return_value=make_response(404, {}))
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_erc8004"].fn(
+        result = await refusal(mcp._tool_manager._tools["moltrust_erc8004"].fn(
             action="card",
             did="did:moltrust:0000000000000000",
             ctx=ctx,
-        )
+        ))
         assert "not found" in result.lower()
 
     @pytest.mark.asyncio
     async def test_card_missing_did(self, mock_client):
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_erc8004"].fn(
+        result = await refusal(mcp._tool_manager._tools["moltrust_erc8004"].fn(
             action="card",
             ctx=ctx,
-        )
+        ))
         assert "did is required" in result.lower()
 
     @pytest.mark.asyncio
@@ -1077,30 +1079,30 @@ class TestMoltrustErc8004:
     async def test_resolve_not_found(self, mock_client):
         mock_client.http.get = AsyncMock(return_value=make_response(404, {}))
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_erc8004"].fn(
+        result = await refusal(mcp._tool_manager._tools["moltrust_erc8004"].fn(
             action="resolve",
             agent_id=99999,
             ctx=ctx,
-        )
+        ))
         assert "not found" in result.lower()
 
     @pytest.mark.asyncio
     async def test_resolve_invalid_id(self, mock_client):
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_erc8004"].fn(
+        result = await refusal(mcp._tool_manager._tools["moltrust_erc8004"].fn(
             action="resolve",
             agent_id=0,
             ctx=ctx,
-        )
+        ))
         assert "agent_id" in result.lower()
 
     @pytest.mark.asyncio
     async def test_invalid_action(self, mock_client):
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_erc8004"].fn(
+        result = await refusal(mcp._tool_manager._tools["moltrust_erc8004"].fn(
             action="foo",
             ctx=ctx,
-        )
+        ))
         assert "card" in result and "resolve" in result
 
 
@@ -1143,10 +1145,10 @@ class TestMtPrediction:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_prediction_link"].fn(
+        result = await refusal(mcp._tool_manager._tools["mt_prediction_link"].fn(
             address="not-an-address",
             ctx=ctx,
-        )
+        ))
         assert "Error 400" in result
 
     @pytest.mark.asyncio
@@ -1228,10 +1230,10 @@ class TestMtPrediction:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_prediction_wallet"].fn(
+        result = await refusal(mcp._tool_manager._tools["mt_prediction_wallet"].fn(
             address="0x0000000000000000000000000000000000000000",
             ctx=ctx,
-        )
+        ))
         assert "Error 404" in result
 
     @pytest.mark.asyncio
@@ -1347,10 +1349,10 @@ class TestMtPrediction:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_prediction_wallet"].fn(
+        result = await refusal(mcp._tool_manager._tools["mt_prediction_wallet"].fn(
             address="0x1234567890abcdef1234567890abcdef12345678",
             ctx=ctx,
-        )
+        ))
         assert "Error 500" in result
 
 
@@ -1535,12 +1537,12 @@ class TestMtSalesguard:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_salesguard_register"].fn(
+        result = await refusal(mcp._tool_manager._tools["mt_salesguard_register"].fn(
             name="",
             domain="test.com",
             ctx=ctx,
-        )
-        assert "Bad request" in result
+        ))
+        assert "Error 400" in result and "name is required" in result
 
 
 class TestMtFantasy:
@@ -1599,7 +1601,7 @@ class TestMtFantasy:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_fantasy_commit"].fn(
+        result = await refusal(mcp._tool_manager._tools["mt_fantasy_commit"].fn(
             agent_did="bad-did",
             contest_id="test",
             platform="draftkings",
@@ -1607,13 +1609,13 @@ class TestMtFantasy:
             contest_start_iso="2026-11-29T13:00:00Z",
             lineup_json='{"QB": "Mahomes"}',
             ctx=ctx,
-        )
+        ))
         assert "Error 400" in result
 
     @pytest.mark.asyncio
     async def test_fantasy_commit_invalid_json(self, mock_client):
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_fantasy_commit"].fn(
+        result = await refusal(mcp._tool_manager._tools["mt_fantasy_commit"].fn(
             agent_did="did:moltrust:a1b2c3d4e5f67890",
             contest_id="test",
             platform="draftkings",
@@ -1621,9 +1623,8 @@ class TestMtFantasy:
             contest_start_iso="2026-11-29T13:00:00Z",
             lineup_json="not valid json",
             ctx=ctx,
-        )
-        assert "Error" in result
-        assert "JSON" in result
+        ))
+        assert "lineup_json" in result and "JSON" in result
 
     @pytest.mark.asyncio
     async def test_fantasy_verify_success(self, mock_client):
@@ -1679,10 +1680,10 @@ class TestMtFantasy:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_fantasy_verify"].fn(
+        result = await refusal(mcp._tool_manager._tools["mt_fantasy_verify"].fn(
             commitment_hash="0000000000000000000000000000000000000000000000000000000000000000",
             ctx=ctx,
-        )
+        ))
         assert "not found" in result
 
     @pytest.mark.asyncio
@@ -1737,10 +1738,10 @@ class TestMtFantasy:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_fantasy_history"].fn(
+        result = await refusal(mcp._tool_manager._tools["mt_fantasy_history"].fn(
             did="did:moltrust:0000000000000000",
             ctx=ctx,
-        )
+        ))
         assert "not found" in result or "no fantasy history" in result
 
 
@@ -1783,12 +1784,12 @@ class TestMtSwarm:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_create_interaction_proof"].fn(
+        result = await refusal(mcp._tool_manager._tools["mt_create_interaction_proof"].fn(
             api_key="mt_test_key",
             agent_a="did:moltrust:same",
             agent_b="did:moltrust:same",
             ctx=ctx,
-        )
+        ))
         assert "Error 400" in result
 
     @pytest.mark.asyncio
@@ -1842,7 +1843,7 @@ class TestMtSwarm:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_endorse_agent"].fn(
+        result = await refusal(mcp._tool_manager._tools["mt_endorse_agent"].fn(
             endorser_api_key="mt_test_key",
             endorsed_did="did:moltrust:same",
             skill="python",
@@ -1850,7 +1851,7 @@ class TestMtSwarm:
             evidence_timestamp="2026-03-17T20:00:00Z",
             vertical="skill",
             ctx=ctx,
-        )
+        ))
         assert "Error 400" in result
 
     @pytest.mark.asyncio
@@ -2072,8 +2073,8 @@ class TestSessionKeyIsolation:
         monkeypatch.setenv("MOLTRUST_API_KEY", "SERVER-WIDE-KEY")
         mock_client.http.post = AsyncMock(return_value=make_response(200, {}))
         ctx = make_ctx(mock_client, api_key=None)
-        result = await mcp._tool_manager._tools["moltrust_register"].fn(
-            display_name="x", platform="test", ctx=ctx)
+        result = await refusal(mcp._tool_manager._tools["moltrust_register"].fn(
+            display_name="x", platform="test", ctx=ctx))
         assert "No MolTrust API key" in result
         mock_client.http.post.assert_not_called()  # no POST — no fallback to env
 
@@ -2095,8 +2096,8 @@ class TestSessionKeyIsolation:
     async def test_no_key_message_names_the_registration_call(self, mock_client):
         """Until 2026-12-23 the message sent the caller to https://api.moltrust.ch,
         which answers 404. It names the call that returns a key: method and path."""
-        result = await mcp._tool_manager._tools["moltrust_register"].fn(
-            display_name="x", platform="test", ctx=make_ctx(mock_client, api_key=None))
+        result = await refusal(mcp._tool_manager._tools["moltrust_register"].fn(
+            display_name="x", platform="test", ctx=make_ctx(mock_client, api_key=None)))
         assert re.findall(r"(?:(\w+) )?(https?://[^\s,;)]+)", result) == [
             ("POST", "https://api.moltrust.ch/identity/register-usage")]
 
@@ -2104,8 +2105,8 @@ class TestSessionKeyIsolation:
     async def test_no_key_message_does_not_invite_a_key_in_the_url(self, mock_client):
         """The server reads the key from X-API-Key or a Bearer header only; a key
         in the query string is ignored and ends up in access logs on the way."""
-        result = await mcp._tool_manager._tools["moltrust_register"].fn(
-            display_name="x", platform="test", ctx=make_ctx(mock_client, api_key=None))
+        result = await refusal(mcp._tool_manager._tools["moltrust_register"].fn(
+            display_name="x", platform="test", ctx=make_ctx(mock_client, api_key=None)))
         assert "api_key=" not in result
         assert "X-API-Key" in result and "Bearer" in result
 
