@@ -15,26 +15,22 @@ MODERN = "2026-07-28"
 LEGACY = "2025-11-25"
 
 
-@pytest.fixture
-async def rpc():
+async def rpc(method: str, params: dict, headers: "dict | None" = None) -> dict:
     """Sends one JSON-RPC message to the HTTP app the way the hosted endpoint runs."""
     app = mcp.streamable_http_app(stateless_http=True)
-    transport = httpx.ASGITransport(app=app)
-
-    async def send(method: str, params: dict, **headers) -> dict:
-        async with httpx.AsyncClient(
-            transport=transport, base_url="http://127.0.0.1:8000"
-        ) as http:
-            answer = await http.post(
-                "/mcp",
-                json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params},
-                headers={"Accept": "application/json, text/event-stream", **headers},
-            )
-        data = [z[5:] for z in answer.text.splitlines() if z.startswith("data:")]
-        return json.loads(data[-1] if data else answer.text)
-
-    async with app.router.lifespan_context(app):
-        yield send
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8000"
+        ) as http,
+    ):
+        answer = await http.post(
+            "/mcp",
+            json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params},
+            headers={"Accept": "application/json, text/event-stream", **(headers or {})},
+        )
+    data = [z[5:] for z in answer.text.splitlines() if z.startswith("data:")]
+    return json.loads(data[-1] if data else answer.text)
 
 
 async def test_a_new_client_speaks_the_new_version():
@@ -43,7 +39,7 @@ async def test_a_new_client_speaks_the_new_version():
         assert len((await client.list_tools()).tools) == len(CALLS)
 
 
-async def test_an_old_client_gets_the_version_it_knows(rpc):
+async def test_an_old_client_gets_the_version_it_knows():
     async with Client(mcp, mode="legacy") as client:
         assert client.protocol_version == LEGACY
         assert len((await client.list_tools()).tools) == len(CALLS)
@@ -54,23 +50,23 @@ async def test_an_old_client_gets_the_version_it_knows(rpc):
         assert answer["result"]["serverInfo"]["version"] == PACKAGE_VERSION
 
 
-async def test_discover_names_the_new_version(rpc):
+async def test_discover_names_the_new_version():
     meta = {
         "io.modelcontextprotocol/protocolVersion": MODERN,
         "io.modelcontextprotocol/clientInfo": {"name": "t", "version": "0"},
         "io.modelcontextprotocol/clientCapabilities": {},
     }
     headers = {"MCP-Protocol-Version": MODERN, "Mcp-Method": "server/discover"}
-    answer = await rpc("server/discover", {"_meta": meta}, **headers)
+    answer = await rpc("server/discover", {"_meta": meta}, headers)
     assert MODERN in json.dumps(answer["result"]), answer
 
 
-async def test_an_unknown_method_is_not_found(rpc):
+async def test_an_unknown_method_is_not_found():
     """The old library answered -32602, so a client could not tell the two apart."""
     assert (await rpc("grid/unknown_method", {}))["error"]["code"] == -32601
 
 
-async def test_wrong_parameters_stay_invalid_params(rpc):
+async def test_wrong_parameters_stay_invalid_params():
     assert (await rpc("tools/call", {"arguments": {}}))["error"]["code"] == -32602
 
 

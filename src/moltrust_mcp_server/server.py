@@ -464,19 +464,24 @@ def _wallet_error(data: dict) -> str:
 # a chain, Polymarket, GitHub. The test names the reason per tool.
 #
 # These are hints. Whether a client asks is still its own decision.
-def _hints(*, read_only: bool = False, **more: bool) -> ToolAnnotations:
-    return ToolAnnotations(read_only_hint=read_only, open_world_hint=False, **more)
+def _writes(*, destructive: bool, idempotent: bool) -> ToolAnnotations:
+    return ToolAnnotations(
+        read_only_hint=False,
+        destructive_hint=destructive,
+        idempotent_hint=idempotent,
+        open_world_hint=False,
+    )
 
 
 def _outside(hints: ToolAnnotations) -> ToolAnnotations:
     return hints.model_copy(update={"open_world_hint": True})
 
 
-_READ = _hints(read_only=True)
-_FREE_WRITE = _hints(destructive_hint=False, idempotent_hint=False)
-_FREE_WRITE_IDEMPOTENT = _hints(destructive_hint=False, idempotent_hint=True)
-_MONEY = _hints(destructive_hint=True, idempotent_hint=False)
-_MONEY_IDEMPOTENT = _hints(destructive_hint=True, idempotent_hint=True)
+_READ = ToolAnnotations(read_only_hint=True, open_world_hint=False)
+_FREE_WRITE = _writes(destructive=False, idempotent=False)
+_FREE_WRITE_IDEMPOTENT = _writes(destructive=False, idempotent=True)
+_MONEY = _writes(destructive=True, idempotent=False)
+_MONEY_IDEMPOTENT = _writes(destructive=True, idempotent=True)
 
 
 # ---------------------------------------------------------------------------
@@ -1131,7 +1136,9 @@ async def moltrust_deposit_info(
     return _answer("\n".join(lines), answers.DepositInfo, data)
 
 
-@mcp.tool(title="Credits: claim a USDC deposit", annotations=_outside(_MONEY_IDEMPOTENT))
+@mcp.tool(
+    title="Credits: claim a USDC deposit", annotations=_outside(_MONEY_IDEMPOTENT)
+)
 async def moltrust_claim_deposit(
     tx_hash: Annotated[
         str, Field(description="Base blockchain transaction hash (0x...)")
@@ -2153,7 +2160,9 @@ async def mt_skill_issue_vc(
 # ---------------------------------------------------------------------------
 
 
-@mcp.tool(title="Prediction: link a wallet", annotations=_outside(_FREE_WRITE_IDEMPOTENT))
+@mcp.tool(
+    title="Prediction: link a wallet", annotations=_outside(_FREE_WRITE_IDEMPOTENT)
+)
 async def mt_prediction_link(
     address: Annotated[
         str,
@@ -2789,11 +2798,11 @@ async def mt_create_interaction_proof(
     api_key = api_key or _session_api_key(ctx) or ""
     if not api_key:
         raise ToolError(_no_key_message())
-    from datetime import datetime, timezone
+    from datetime import UTC, datetime
 
     # The hash covers the timestamp. Taken anew in every call, it kept two agents
     # from ever recording the same interaction, and so from any endorsement.
-    timestamp = timestamp or datetime.now(timezone.utc).isoformat()
+    timestamp = timestamp or datetime.now(UTC).isoformat()
     payload = {
         "type": interaction_type,
         "agent_a": agent_a,
