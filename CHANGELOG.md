@@ -1,5 +1,38 @@
 # Changelog — moltrust-mcp-server
 
+## 1.4.0
+
+The server runs on version 2 of the `mcp` library and speaks MCP 2026-07-28.
+Clients that do not know that version still get 2025-11-25 or older.
+
+- **Python 3.11 or newer is required**, because `mcp` 2 requires it. On Python
+  3.10 pip keeps installing 1.3.5.
+- An unknown method is answered with `-32601` (method not found). Until now it was
+  `-32602`, the code for wrong parameters.
+- The server names its own version in `serverInfo`, not that of the library.
+
+The 29 reading tools answer with fields (`structuredContent`) and describe them in
+`outputSchema`. The text next to them stays. An answer carries the fields the
+schema lists; `moltrust_verify`, for one, does not carry the list of credentials.
+
+Every tool says in `openWorldHint` whether it reaches beyond MolTrust's own
+records, for example to Base, Polymarket or GitHub.
+
+When the API does not answer, the error says so and names the next step.
+
+Fixed on the way:
+
+- `mt_create_interaction_proof` takes a `timestamp` and prints the one it used. Both
+  agents have to record the same interaction, timestamp included. The tool took a
+  new one in every call, so the two records never matched and `mt_endorse_agent` was
+  refused. The tool no longer says that a proof is anchored on Base; it is not.
+- `mt_salesguard_reseller` lists every brand that authorized the reseller. With more
+  than one the call failed.
+- `mt_skill_verify` says that a credential has expired or that the DID of its author
+  has been revoked. Until now it said "No credential found".
+- `moltguard_feed` no longer fails on a market without a question, nor
+  `mt_fantasy_verify` on a settled lineup without a prize.
+
 ## 1.3.5
 
 What the tools print about scores, badges, products and credentials, how they

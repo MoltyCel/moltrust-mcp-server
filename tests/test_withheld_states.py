@@ -31,7 +31,9 @@ from unittest.mock import AsyncMock, MagicMock
 import httpx
 import pytest
 
-from moltrust_mcp_server.server import MolTrustClient, _withheld_lines, mcp
+from moltrust_mcp_server.server import MolTrustClient, _withheld_lines
+
+from .conftest import TOOLS
 
 VECTORS = json.loads(
     (pathlib.Path(__file__).parent / "withheld_vectors.json").read_text()
@@ -63,7 +65,7 @@ def _ctx(client):
 
 
 async def _call(tool: str, client, **kwargs) -> str:
-    return await mcp._tool_manager._tools[tool].fn(ctx=_ctx(client), **kwargs)
+    return await TOOLS[tool].fn(ctx=_ctx(client), **kwargs)
 
 
 # ---------------------------------------------------------------------------

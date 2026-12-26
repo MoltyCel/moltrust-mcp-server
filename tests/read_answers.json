@@ -1,0 +1,1130 @@
+{
+ "note": "One answer per route behind a reading tool. `live`: read from https://api.moltrust.ch on 2026-12-26, long lists cut. `code`: written from the code of the route on the same day, with null wherever the code can send it.",
+ "live": [
+  {
+   "tool": "moltrust_verify",
+   "args": {
+    "did": "did:moltrust:d34ed796a4dc4698"
+   },
+   "routes": {
+    "/identity/verify/did:moltrust:d34ed796a4dc4698": {
+     "did": "did:moltrust:d34ed796a4dc4698",
+     "verified": true,
+     "withheld": false,
+     "revoked": null,
+     "reputation": 0.0,
+     "erc8004": null,
+     "registration_tx": "0x75ea4e77071cb4efb77a9e97a0d7ee49d9914cd01477a37a299fa6bc749c275a",
+     "credentials": [
+      {
+       "id": "1897",
+       "type": "AgentTrustCredential",
+       "issued_at": "2026-12-20T11:15:46.121914",
+       "expires_at": "2027-12-20T11:15:46.121914",
+       "revoked": false,
+       "verifiable": true,
+       "anchor": {
+        "tx_hash": "0x62ea2f08481b1e5671fb2185873732bd6001bb18e0687bc218e774bb1de5ec36",
+        "block": 72888140,
+        "status": "anchored",
+        "merkle_root": "bb94d0a0de81b2d74a8835b1c70fe91237c136570ea6b6a9bb7be446ae07d1d1",
+        "merkle_proof": {
+         "leaf": "e4650a0ada2777674fcba9d8078749f517e02d478783f67df0c71b621e674677",
+         "path": [
+          {
+           "hash": "78e69ca126ae5316102fe14eae5c140bfa8b6b061e00af32ad254b564eadfd4e",
+           "position": "left"
+          }
+         ],
+         "root": "bb94d0a0de81b2d74a8835b1c70fe91237c136570ea6b6a9bb7be446ae07d1d1"
+        },
+        "leaf_rule": "https://moltrust.ch/anchoring.html#leaf",
+        "calldata_format": "utf8:MolTrust/VC/v1/<merkle_root>",
+        "explorer": "https://basescan.org/tx/0x62ea2f08481b1e5671fb2185873732bd6001bb18e0687bc218e774bb1de5ec36"
+       }
+      }
+     ],
+     "track_record_score": {
+      "score": 1.35,
+      "max": 20.0,
+      "first_anchor_at": "2026-09-20T09:07:56.480995+00:00",
+      "days_since_first_anchor": 97.13,
+      "days_since_independent_call": 97.13,
+      "independent_call_seen": false,
+      "request_log_retention_days": 30,
+      "curve": {
+       "tenure_saturation_days": 365,
+       "tenure_max_points": 20.0,
+       "dormant_after_days": 30,
+       "dormant_zero_days": 120,
+       "formula": "min(1, tenure_days / tenure_saturation_days) * tenure_max_points * clamp01((dormant_zero_days - dormant_days) / (dormant_zero_days - dormant_after_days))"
+      }
+     },
+     "referrals": {
+      "brought": 0,
+      "activated": 0,
+      "counting_rule": "one row per referred agent; a self-referral, a mutual pair, an unknown DID and a revoked DID do not count"
+     },
+     "renew_at": "2027-02-14T19:07:35Z"
+    },
+    "/a2a/agent-card/did:moltrust:d34ed796a4dc4698": {
+     "name": "moltguard_v1",
+     "did": "did:moltrust:d34ed796a4dc4698",
+     "platform": "moltbook",
+     "url": "https://api.moltrust.ch/identity/verify/did:moltrust:d34ed796a4dc4698",
+     "trust": {
+      "score": 85.0,
+      "withheld": false,
+      "totalRatings": 1,
+      "credentials": 5,
+      "verified": true,
+      "revoked": null,
+      "registeredAt": "2026-03-16T19:07:34.663413",
+      "baseAnchor": "0x75ea4e77071cb4efb77a9e97a0d7ee49d9914cd01477a37a299fa6bc749c275a",
+      "baseScanUrl": "https://basescan.org/tx/0x75ea4e77071cb4efb77a9e97a0d7ee49d9914cd01477a37a299fa6bc749c275a"
+     },
+     "agent_classification": {
+      "agent_class": "autonomous",
+      "agent_framework": "moltrust-swarm",
+      "governance_tier": {
+       "cascade_revocation_priority": "high",
+       "min_trust_score_required": 50,
+       "review_frequency_days": 90,
+       "description": "Fully autonomous, no human in the loop"
+      }
+     },
+     "capabilities": {
+      "verifiableIdentity": true,
+      "reputationScoring": true,
+      "blockchainAnchored": true
+     },
+     "verifyUrl": "https://api.moltrust.ch/identity/verify/did:moltrust:d34ed796a4dc4698",
+     "rateUrl": "https://api.moltrust.ch/reputation/rate",
+     "provider": "MolTrust (https://moltrust.ch)"
+    }
+   }
+  },
+  {
+   "tool": "moltrust_verify",
+   "args": {
+    "did": "did:web:example.com"
+   },
+   "routes": {
+    "/identity/verify/did:web:example.com": {
+     "did": "did:web:example.com",
+     "verified": false,
+     "withheld": true,
+     "withheld_reason": "did_method_not_issued_here",
+     "reputation": null,
+     "erc8004": null,
+     "registration_tx": null,
+     "credentials": [],
+     "track_record_score": null,
+     "referrals": null,
+     "note": "MolTrust issues did:moltrust identifiers. This DID is well-formed and belongs to another method, so we hold no registration or credentials for it. Withheld is not a negative finding.",
+     "renew_at": null
+    },
+    "/a2a/agent-card/did:web:example.com": {}
+   }
+  },
+  {
+   "tool": "moltrust_reputation",
+   "args": {
+    "did": "did:moltrust:d34ed796a4dc4698"
+   },
+   "routes": {
+    "/reputation/query/did:moltrust:d34ed796a4dc4698": {
+     "did": "did:moltrust:d34ed796a4dc4698",
+     "score": 5.0,
+     "total_ratings": 1
+    }
+   }
+  },
+  {
+   "tool": "moltrust_deposit_info",
+   "args": {},
+   "routes": {
+    "/credits/deposit-info": {
+     "wallet": "0xD63f988201A0Bd184deaB7D4e97b1717B25a5800",
+     "network": "Base (Ethereum L2, Chain ID 8453)",
+     "token": "USDC",
+     "token_contract": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+     "rate": "1 USDC = 100 credits",
+     "min_confirmations": 5,
+     "instructions": [
+      "1. Send USDC on Base to the wallet address above",
+      "2. Wait for 5 confirmations (~10 seconds on Base)",
+      "3. Call POST /credits/deposit with your tx_hash and DID",
+      "4. Credits are granted instantly after verification"
+     ]
+    }
+   }
+  },
+  {
+   "tool": "moltrust_stats",
+   "args": {},
+   "routes": {
+    "/stats": {
+     "agents": 1248,
+     "agents_total": 1255,
+     "agents_external": 1248,
+     "ratings": 13,
+     "credentials": 1301,
+     "agents_registered": 1180,
+     "agents_active": 435,
+     "agents_active_window_days": 30,
+     "agents_test": 114,
+     "agents_partner_test": 46,
+     "agents_usage": 97,
+     "seven_days_ago": {
+      "as_of": "2026-12-19T00:30:00Z",
+      "basis": "rebuilt",
+      "agents_registered": 782,
+      "agents_test": 69,
+      "agents_partner_test": 42,
+      "agents_active": 90,
+      "credentials": 911
+     }
+    }
+   }
+  },
+  {
+   "tool": "moltrust_erc8004",
+   "args": {
+    "action": "card",
+    "did": "did:moltrust:d34ed796a4dc4698"
+   },
+   "routes": {
+    "/agents/did:moltrust:d34ed796a4dc4698/erc8004": {
+     "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+     "name": "moltguard_v1",
+     "description": "AI agent on MolTrust. Trust score: 5.0/5 (1 ratings).",
+     "image": "https://moltrust.ch/og-image-v3.png",
+     "alsoKnownAs": [
+      "did:moltrust:d34ed796a4dc4698"
+     ],
+     "services": [
+      {
+       "name": "DID",
+       "endpoint": "did:moltrust:d34ed796a4dc4698",
+       "version": "v1"
+      },
+      {
+       "name": "web",
+       "endpoint": "https://api.moltrust.ch/identity/resolve/did:moltrust:d34ed796a4dc4698"
+      },
+      {
+       "name": "web",
+       "endpoint": "https://basescan.org/tx/0x75ea4e77071cb4efb77a9e97a0d7ee49d9914cd01477a37a299fa6bc749c275a"
+      }
+     ],
+     "registrations": [],
+     "supportedTrust": [
+      "reputation"
+     ],
+     "x402Support": false,
+     "active": true
+    }
+   }
+  },
+  {
+   "tool": "moltrust_erc8004",
+   "args": {
+    "action": "resolve",
+    "agent_id": 21023
+   },
+   "routes": {
+    "/resolve/erc8004/21023": {
+     "agent_id": 21023,
+     "chain": "base",
+     "chain_id": 8453,
+     "registry": "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432",
+     "agent_registry": "eip155:8453:0x8004A169FB4a3325136EB29fA0ceB6D2e539a432",
+     "owner": "0x8e4cD1E31B4D4114c811E41Bd4A01002bAEC5eE6",
+     "agent_wallet": "0xD63f988201A0Bd184deaB7D4e97b1717B25a5800",
+     "agent_uri": "https://api.moltrust.ch/agents/did:web:api.moltrust.ch/erc8004",
+     "moltrust_did": null,
+     "moltrust_profile": null,
+     "onchain_reputation": {
+      "agent_id": 21023,
+      "count": 1,
+      "summary_value": 85,
+      "decimals": 0,
+      "clients": 1
+     }
+    }
+   }
+  },
+  {
+   "tool": "moltrust_erc8004",
+   "args": {
+    "action": "well-known"
+   },
+   "routes": {
+    "/.well-known/agent-registration.json": {
+     "registrations": [
+      {
+       "agentId": 21023,
+       "agentRegistry": "eip155:8453:0x8004A169FB4a3325136EB29fA0ceB6D2e539a432"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "tool": "moltguard_feed",
+   "args": {},
+   "routes": {
+    "/guard/api/market/feed": {
+     "markets": [
+      {
+       "marketId": "7966512",
+       "marketQuestion": "Will Elon Musk post 115-139 tweets from December 24 to December 26, 2026?",
+       "slug": "elon-musk-of-tweets-december-24-december-26-2026-115-139",
+       "anomalyScore": 70,
+       "riskTier": "high",
+       "signals": {
+        "volumeSpike": true,
+        "volumeChange24h": 93767.632077,
+        "walletConcentration": null,
+        "newWalletInflux": null,
+        "priceVolumeDiv": true
+       },
+       "assessment": "HIGH RISK: Multiple anomaly signals detected. Likely coordinated activity — avoid or exit positions.",
+       "_meta": {
+        "service": "moltguard",
+        "version": "1.3.0",
+        "timestamp": "2026-12-26T12:08:52.347Z",
+        "dataSource": "polymarket-gamma-api",
+        "pricingTier": "market"
+       }
+      },
+      {
+       "marketId": "7966513",
+       "marketQuestion": "Will Elon Musk post 140-164 tweets from December 24 to December 26, 2026?",
+       "slug": "elon-musk-of-tweets-december-24-december-26-2026-140-164",
+       "anomalyScore": 70,
+       "riskTier": "high",
+       "signals": {
+        "volumeSpike": true,
+        "volumeChange24h": 82147.867311,
+        "walletConcentration": null,
+        "newWalletInflux": null,
+        "priceVolumeDiv": true
+       },
+       "assessment": "HIGH RISK: Multiple anomaly signals detected. Likely coordinated activity — avoid or exit positions.",
+       "_meta": {
+        "service": "moltguard",
+        "version": "1.3.0",
+        "timestamp": "2026-12-26T12:08:52.347Z",
+        "dataSource": "polymarket-gamma-api",
+        "pricingTier": "market"
+       }
+      }
+     ],
+     "totalScanned": 100
+    }
+   }
+  },
+  {
+   "tool": "mt_shopping_info",
+   "args": {},
+   "routes": {
+    "/guard/shopping/info": {
+     "service": "MT Shopping",
+     "version": "1.0.0",
+     "description": "Trust infrastructure for autonomous shopping agents",
+     "documentation": "https://moltrust.ch/shopping",
+     "endpoints": {
+      "free": [
+       "GET /shopping/schema — BuyerAgentCredential JSON schema",
+       "GET /shopping/info — This endpoint",
+       "GET /shopping/receipt/:id — Retrieve verification receipt"
+      ],
+      "earlyAccess": [
+       "POST /shopping/verify — Verify agent VC for purchase",
+       "POST /vc/buyer-agent/issue — Issue a BuyerAgentCredential"
+      ]
+     },
+     "protocol": "https://moltrust.ch/docs/mt-shopping-protocol"
+    }
+   }
+  },
+  {
+   "tool": "mt_travel_info",
+   "args": {},
+   "routes": {
+    "/guard/travel/info": {
+     "service": "MT Travel",
+     "version": "1.0.0",
+     "description": "Trust infrastructure for autonomous travel booking agents. Supports delegation chains, multi-segment bookings, and on-chain receipts.",
+     "documentation": "https://moltrust.ch/travel",
+     "endpoints": {
+      "free": [
+       "GET /travel/schema — TravelAgentCredential JSON schema",
+       "GET /travel/info — This endpoint",
+       "GET /travel/receipt/:id — Retrieve booking receipt",
+       "GET /travel/trip/:tripId — Retrieve all receipts for a trip"
+      ],
+      "earlyAccess": [
+       "POST /travel/verify — Verify agent VC for travel booking",
+       "POST /vc/travel-agent/issue — Issue a TravelAgentCredential"
+      ]
+     },
+     "protocol": "https://moltrust.ch/docs/mt-travel-protocol",
+     "features": [
+      "Delegation chains (company → travel agency → booking platform)",
+      "Multi-segment bookings (hotel + flight + car rental under one tripId)",
+      "Traveler manifest validation",
+      "Cabin class and hotel star rating constraints",
+      "On-chain booking receipts on Base"
+     ]
+    }
+   }
+  },
+  {
+   "tool": "mt_salesguard_verify",
+   "args": {
+    "product_id": "xyz"
+   },
+   "routes": {
+    "/guard/salesguard/verify/xyz": {
+     "product_id": "xyz",
+     "verified": false,
+     "status": "unknown",
+     "risk_level": null,
+     "message": "No provenance record found for this product ID. This does not say whether the product is genuine.",
+     "_meta": {
+      "service": "moltguard",
+      "module": "mt-salesguard"
+     }
+    }
+   }
+  },
+  {
+   "tool": "mt_salesguard_reseller",
+   "args": {
+    "reseller_did": "did:web:example.com"
+   },
+   "routes": {
+    "/guard/salesguard/reseller/verify/did:web:example.com": {
+     "reseller_did": "did:web:example.com",
+     "authorized": false,
+     "authorizations": [],
+     "message": "No authorization record found for this reseller.",
+     "_meta": {
+      "service": "moltguard",
+      "module": "mt-salesguard"
+     }
+    }
+   }
+  },
+  {
+   "tool": "mt_get_trust_score",
+   "args": {
+    "did": "did:moltrust:d34ed796a4dc4698"
+   },
+   "routes": {
+    "/skill/trust-score/did:moltrust:d34ed796a4dc4698": {
+     "did": "did:moltrust:d34ed796a4dc4698",
+     "trust_score": 85.0,
+     "grade": "A",
+     "breakdown": {
+      "direct_score": 85.0,
+      "propagated_score": 0.0,
+      "cross_vertical_bonus": 0.0,
+      "interaction_bonus": null,
+      "prediction_bonus": 0.0,
+      "wallet_bonus": 0.0,
+      "sybil_penalty": 0.0,
+      "violation_penalty": 0.0,
+      "violation_breakdown": {
+       "adjudicated_graded": 0.0,
+       "constraint_breach": 0.0,
+       "cap_cb": 30.0,
+       "adjudicated_items": [],
+       "constraint_breach_items": []
+      },
+      "agent_class_modifier": 0.0,
+      "computation_method": "seed"
+     },
+     "endorser_count": 0,
+     "withheld": false,
+     "flags": [
+      "low_confidence",
+      "ghost_agent"
+     ],
+     "flag_count": 2,
+     "computed_at": "2026-12-26T11:40:02.347002+00:00",
+     "cache_valid_until": "2026-12-26T12:40:02.347002+00:00",
+     "consistency_level": "L1",
+     "evaluation_context": {
+      "evaluated_at": 1798285202,
+      "policy_version": "seed",
+      "cache_valid_seconds": 3600
+     },
+     "valid_until": "2026-12-26T12:40:02.347002+00:00",
+     "cold_start_score": null,
+     "cold_start_basis": "no_public_data",
+     "cold_start_confidence": "none",
+     "cold_start_computed_at": "2026-12-25T21:00:04.445586",
+     "cold_start_note": "No public history found. Score will build from first interactions."
+    }
+   }
+  },
+  {
+   "tool": "mt_get_trust_score",
+   "args": {
+    "did": "did:web:example.com"
+   },
+   "routes": {
+    "/skill/trust-score/did:web:example.com": {
+     "did": "did:web:example.com",
+     "trust_score": null,
+     "grade": "N/A",
+     "breakdown": {
+      "computation_method": "not_evaluated"
+     },
+     "endorser_count": 0,
+     "withheld": true,
+     "withheld_reason": "did_method_not_issued_here",
+     "flags": [],
+     "flag_count": 0,
+     "computed_at": null,
+     "cache_valid_until": null,
+     "valid_until": null,
+     "consistency_level": "L1",
+     "evaluation_context": {
+      "evaluated_at": null,
+      "policy_version": "not_evaluated",
+      "cache_valid_seconds": 0
+     },
+     "note": "MolTrust issues did:moltrust identifiers. A withheld score is not a low score — it says we have not evaluated this subject."
+    }
+   }
+  },
+  {
+   "tool": "mt_get_swarm_graph",
+   "args": {
+    "did": "did:moltrust:d34ed796a4dc4698"
+   },
+   "routes": {
+    "/swarm/graph/did:moltrust:d34ed796a4dc4698": {
+     "did": "did:moltrust:d34ed796a4dc4698",
+     "revoked": null,
+     "nodes": [
+      {
+       "did": "did:moltrust:d34ed796a4dc4698",
+       "score": 85.0,
+       "grade": "A",
+       "hop": 0
+      }
+     ],
+     "edges": [],
+     "node_count": 1,
+     "edge_count": 0
+    }
+   }
+  },
+  {
+   "tool": "mt_get_swarm_stats",
+   "args": {},
+   "routes": {
+    "/swarm/stats": {
+     "total_agents": 1180,
+     "revoked": 75,
+     "total_endorsements": 155,
+     "seed_agents": [
+      {
+       "did": "did:moltrust:d34ed796a4dc4698",
+       "label": "TrustScout",
+       "base_score": 85.0
+      },
+      {
+       "did": "did:moltrust:ambassador0001",
+       "label": "MolTrust Ambassador",
+       "base_score": 80.0
+      },
+      {
+       "did": "did:moltrust:vcone",
+       "label": "VCOne — Verified Autonomous Agent",
+       "base_score": 75.0
+      },
+      {
+       "did": "did:moltrust:662a7181e0154998",
+       "label": "Seeded agent",
+       "base_score": 70.0
+      },
+      {
+       "did": "did:moltrust:e47cf747eb964acc",
+       "label": "AgentNexus-kevinkaylie",
+       "base_score": 60.0
+      }
+     ],
+     "avg_trust_score": 8.7,
+     "propagation_depth": 0,
+     "top_trusted": [
+      {
+       "did": "did:moltrust:d34ed796a4dc4698",
+       "score": 85.0
+      },
+      {
+       "did": "did:moltrust:ambassador0001",
+       "score": 80.0
+      },
+      {
+       "did": "did:moltrust:2d03eefd6cad01fb",
+       "score": 0.0
+      },
+      {
+       "did": "did:moltrust:fccc9b483bccce4b",
+       "score": 0.0
+      },
+      {
+       "did": "did:moltrust:4e9dba05c3641245",
+       "score": 0.0
+      }
+     ]
+    }
+   }
+  },
+  {
+   "tool": "mt_get_badge",
+   "args": {
+    "did": "did:moltrust:d34ed796a4dc4698"
+   },
+   "routes": {
+    "/identity/badge/did:moltrust:d34ed796a4dc4698": {
+     "did": "did:moltrust:d34ed796a4dc4698",
+     "verified": true,
+     "revoked": null,
+     "display_name": "moltguard_v1",
+     "tier": "gold",
+     "trust_score": 85.0,
+     "grade": "A",
+     "issued_at": "2026-03-16T19:07:34.663413",
+     "expires_at": null,
+     "vc_hash": null,
+     "withheld": false,
+     "total_ratings": 1,
+     "average_rating": 5.0,
+     "verify_url": "https://moltrust.ch/verify/did:moltrust:d34ed796a4dc4698",
+     "badge_url": "https://api.moltrust.ch/identity/badge/did:moltrust:d34ed796a4dc4698.svg"
+    }
+   }
+  },
+  {
+   "tool": "mt_check_badge",
+   "args": {
+    "did": "did:moltrust:d34ed796a4dc4698"
+   },
+   "routes": {
+    "/identity/badge/did:moltrust:d34ed796a4dc4698": {
+     "did": "did:moltrust:d34ed796a4dc4698",
+     "verified": true,
+     "revoked": null,
+     "display_name": "moltguard_v1",
+     "tier": "gold",
+     "trust_score": 85.0,
+     "grade": "A",
+     "issued_at": "2026-03-16T19:07:34.663413",
+     "expires_at": null,
+     "vc_hash": null,
+     "withheld": false,
+     "total_ratings": 1,
+     "average_rating": 5.0,
+     "verify_url": "https://moltrust.ch/verify/did:moltrust:d34ed796a4dc4698",
+     "badge_url": "https://api.moltrust.ch/identity/badge/did:moltrust:d34ed796a4dc4698.svg"
+    }
+   }
+  }
+ ],
+ "code": [
+  {
+   "tool": "moltrust_deposit_history",
+   "args": {
+    "did": "did:moltrust:d34ed796a4dc4698"
+   },
+   "routes": {
+    "/credits/deposits/did:moltrust:d34ed796a4dc4698": {
+     "did": "did:moltrust:d34ed796a4dc4698",
+     "wallet": "0xabababababababababababababababababababab",
+     "network": "Base (Chain ID 8453)",
+     "deposits": [
+      {
+       "tx_hash": "0x1",
+       "basescan_url": "https://basescan.org/tx/0x1",
+       "from_address": "0xabababababababababababababababababababab",
+       "usdc_amount": 1.0,
+       "credits_granted": 100,
+       "block_number": 1,
+       "claimed_at": null
+      }
+     ]
+    }
+   }
+  },
+  {
+   "tool": "moltguard_score",
+   "args": {
+    "address": "0xabababababababababababababababababababab"
+   },
+   "routes": {
+    "/guard/api/agent/score/0xabababababababababababababababababababab": {
+     "wallet": "0xabababababababababababababababababababab",
+     "score": 42,
+     "breakdown": {
+      "walletAge": 8,
+      "txCount": 4,
+      "counterparties": 6,
+      "usdcBalance": 3,
+      "erc8004Registration": 15,
+      "erc8004Reputation": 6,
+      "sybilPenalty": -6,
+      "credentialBonus": 10
+     },
+     "_meta": {
+      "service": "moltguard",
+      "version": "1.1.0",
+      "timestamp": "2026-12-26T12:00:00.000Z",
+      "pricingTier": "score",
+      "dataSource": "ankr+rpc+moltrust"
+     }
+    }
+   }
+  },
+  {
+   "tool": "moltguard_detail",
+   "args": {
+    "address": "0xabababababababababababababababababababab"
+   },
+   "routes": {
+    "/guard/api/agent/detail/0xabababababababababababababababababababab": {
+     "wallet": "0xabababababababababababababababababababab",
+     "score": 42,
+     "breakdown": {
+      "walletAge": 8,
+      "txCount": 4,
+      "counterparties": 6,
+      "usdcBalance": 3,
+      "erc8004Registration": 15,
+      "erc8004Reputation": 6,
+      "sybilPenalty": -6,
+      "credentialBonus": 10
+     },
+     "signals": {
+      "walletAgeDays": null,
+      "txCount": 3
+     },
+     "walletData": {
+      "txCount": 3,
+      "fundingSource": null
+     },
+     "usdcBalance": "12.5",
+     "erc8004": {
+      "registered": false,
+      "agentId": null
+     },
+     "moltrust": null,
+     "_meta": {
+      "service": "moltguard",
+      "version": "1.1.0",
+      "timestamp": "2026-12-26T12:00:00.000Z",
+      "pricingTier": "score",
+      "dataSource": "ankr+rpc+moltrust"
+     }
+    }
+   }
+  },
+  {
+   "tool": "moltguard_sybil",
+   "args": {
+    "address": "0xabababababababababababababababababababab"
+   },
+   "routes": {
+    "/guard/api/sybil/scan/0xabababababababababababababababababababab": {
+     "wallet": "0xabababababababababababababababababababab",
+     "sybilScore": 0.35,
+     "confidence": "low",
+     "indicators": {
+      "walletAgeDays": 3.1,
+      "txCount": 3,
+      "uniqueCounterparties": 2,
+      "hasUsdcBalance": true,
+      "fundedRecently": true,
+      "lowDiversity": true,
+      "patternMatch": [
+       "very_low_tx_count"
+      ]
+     },
+     "cluster": {
+      "detected": false,
+      "estimatedSize": null,
+      "fundingSource": null,
+      "fundingAmountEth": null,
+      "siblingWallets": null
+     },
+     "recommendation": "LOW RISK: No significant Sybil indicators detected.",
+     "_meta": {
+      "service": "moltguard",
+      "version": "1.1.0",
+      "timestamp": "2026-12-26T12:00:00.000Z",
+      "pricingTier": "score",
+      "dataSource": "ankr+rpc+moltrust"
+     }
+    }
+   }
+  },
+  {
+   "tool": "moltguard_market",
+   "args": {
+    "market_id": "1"
+   },
+   "routes": {
+    "/guard/api/market/check/1": {
+     "marketId": "1",
+     "marketQuestion": null,
+     "slug": null,
+     "anomalyScore": 0,
+     "riskTier": "low",
+     "signals": {
+      "volumeSpike": false,
+      "volumeChange24h": null,
+      "walletConcentration": null,
+      "newWalletInflux": null,
+      "priceVolumeDiv": false
+     },
+     "assessment": "Market data unavailable. Could not perform integrity check.",
+     "_meta": {
+      "service": "moltguard",
+      "version": "1.1.0",
+      "timestamp": "2026-12-26T12:00:00.000Z",
+      "pricingTier": "score",
+      "dataSource": "ankr+rpc+moltrust"
+     }
+    }
+   }
+  },
+  {
+   "tool": "moltguard_credential_verify",
+   "args": {
+    "jws": "a.b.c"
+   },
+   "routes": {
+    "/guard/api/credential/verify": {
+     "valid": false,
+     "reason": "subject_revoked",
+     "subject_revoked": {
+      "did": "did:moltrust:d34ed796a4dc4698",
+      "at": "2026-12-01T00:00:00.000Z",
+      "reason": null
+     },
+     "payload": {
+      "sub": "did:moltrust:d34ed796a4dc4698"
+     },
+     "_meta": {
+      "service": "moltguard",
+      "version": "1.1.0",
+      "timestamp": "2026-12-26T12:00:00.000Z",
+      "pricingTier": "score",
+      "dataSource": "ankr+rpc+moltrust"
+     }
+    }
+   }
+  },
+  {
+   "tool": "moltguard_credential_verify",
+   "args": {
+    "jws": "x.y.z"
+   },
+   "routes": {
+    "/guard/api/credential/verify": {
+     "valid": false,
+     "payload": null,
+     "_meta": {
+      "service": "moltguard",
+      "version": "1.1.0",
+      "timestamp": "2026-12-26T12:00:00.000Z",
+      "pricingTier": "score",
+      "dataSource": "ankr+rpc+moltrust"
+     }
+    }
+   }
+  },
+  {
+   "tool": "mt_shopping_verify",
+   "args": {
+    "credential_jws": "a.b.c",
+    "transaction_amount": 189.99,
+    "transaction_currency": "USDC",
+    "merchant_id": "hilton.com",
+    "item_description": "i"
+   },
+   "routes": {
+    "/guard/shopping/verify": {
+     "receiptId": "5e0f6d3a-0000-4000-8000-000000000000",
+     "agentDID": "did:moltrust:d34ed796a4dc4698",
+     "merchant": "hilton.com",
+     "amount": 189.99,
+     "currency": "USDC",
+     "guardScore": 42,
+     "result": "review",
+     "reason": "Low trust score: 42/100. Manual review recommended.",
+     "timestamp": "2026-12-26T12:00:00.000Z"
+    }
+   }
+  },
+  {
+   "tool": "mt_travel_verify",
+   "args": {
+    "agent_did": "did:moltrust:d34ed796a4dc4698",
+    "vc_json": "{}",
+    "merchant": "hilton.com",
+    "segment": "hotel",
+    "amount": 189.99,
+    "currency": "USDC"
+   },
+   "routes": {
+    "/guard/travel/verify": {
+     "receiptId": "5e0f6d3a-0000-4000-8000-000000000000",
+     "agentDID": "did:moltrust:d34ed796a4dc4698",
+     "merchant": "hilton.com",
+     "amount": 189.99,
+     "currency": "USDC",
+     "guardScore": 42,
+     "result": "review",
+     "reason": "Low trust score: 42/100. Manual review recommended.",
+     "timestamp": "2026-12-26T12:00:00.000Z",
+     "segment": "hotel",
+     "tripId": "t"
+    }
+   }
+  },
+  {
+   "tool": "mt_skill_verify",
+   "args": {
+    "skill_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "routes": {
+    "/guard/skill/verify/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": {
+     "verified": true,
+     "expired": false,
+     "authorRevoked": null,
+     "credential": {
+      "type": [
+       "VerifiableCredential",
+       "VerifiedSkillCredential"
+      ],
+      "issuanceDate": "2026-12-01T00:00:00Z",
+      "expirationDate": "2027-03-01T00:00:00Z",
+      "credentialSubject": {
+       "id": "did:moltrust:d34ed796a4dc4698",
+       "skillName": "s",
+       "skillVersion": "1.0",
+       "skillHash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "audit": {
+        "score": 90
+       },
+       "anchorTx": null
+      }
+     }
+    }
+   }
+  },
+  {
+   "tool": "mt_prediction_wallet",
+   "args": {
+    "address": "0xabababababababababababababababababababab"
+   },
+   "routes": {
+    "/guard/prediction/wallet/0xabababababababababababababababababababab": {
+     "address": "0xabababababababababababababababababababab",
+     "platform": "polymarket",
+     "linked_did": null,
+     "didRevoked": null,
+     "predictionScore": 72,
+     "scoreBreakdown": {
+      "roi": 20,
+      "volume": 20,
+      "sampleSize": 20,
+      "recency": 12
+     },
+     "totalBets": 9,
+     "totalVolume": 100.5,
+     "netPnl": -3.2,
+     "lastSynced": null,
+     "recentEvents": [
+      {
+       "marketId": "1",
+       "question": null,
+       "outcome": null,
+       "position": "buy",
+       "amountIn": null,
+       "timestamp": null
+      }
+     ]
+    }
+   }
+  },
+  {
+   "tool": "mt_prediction_leaderboard",
+   "args": {},
+   "routes": {
+    "/guard/prediction/leaderboard": {
+     "total": 1,
+     "entries": [
+      {
+       "rank": 1,
+       "address": "0xabababababababababababababababababababab",
+       "did": null,
+       "didRevoked": null,
+       "predictionScore": 72,
+       "totalBets": 9,
+       "totalVolume": 100.5,
+       "netPnl": -3.2,
+       "scoreBreakdown": {},
+       "lastSynced": null
+      }
+     ]
+    }
+   }
+  },
+  {
+   "tool": "mt_fantasy_verify",
+   "args": {
+    "commitment_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "routes": {
+    "/sports/fantasy/lineups/verify/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": {
+     "commitment_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "agent_did": "did:moltrust:d34ed796a4dc4698",
+     "contest_id": "c",
+     "platform": "custom",
+     "sport": "nfl",
+     "contest_type": "classic",
+     "committed_at": "2026-12-01T00:00:00",
+     "contest_start": "2026-12-02T00:00:00",
+     "minutes_before_contest": 1440,
+     "lineup": {
+      "QB": "x"
+     },
+     "projected_score": null,
+     "confidence": null,
+     "on_chain": {
+      "verified": false,
+      "tx_hash": null,
+      "chain": "base"
+     },
+     "result": {
+      "settled": true,
+      "actual_score": 101.5,
+      "rank": null,
+      "total_entries": null,
+      "prize_usd": null,
+      "percentile": null
+     },
+     "credential": null
+    }
+   }
+  },
+  {
+   "tool": "mt_verify_music_credential",
+   "args": {
+    "credential_id": "1"
+   },
+   "routes": {
+    "/music/verify/1": {
+     "valid": true,
+     "subject_revoked": null,
+     "revoked": false,
+     "revocationReason": null,
+     "anchored": false,
+     "credential": {
+      "id": "1",
+      "type": [
+       "VerifiableCredential",
+       "VerifiedMusicCredential"
+      ],
+      "issuer": "did:web:api.moltrust.ch",
+      "validFrom": "2026-12-01T00:00:00",
+      "credentialSubject": {
+       "agentDid": "did:moltrust:d34ed796a4dc4698",
+       "humanName": null,
+       "track": {
+        "title": "t",
+        "description": null,
+        "tool": "Suno",
+        "humanOversight": "true",
+        "genre": null,
+        "rights": "CC-BY",
+        "isrc": null,
+        "session": null
+       },
+       "provenance": {
+        "trackHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "issuanceDate": "2026-12-01T00:00:00",
+        "euAiActCompliance": "Article 50(2)"
+       }
+      },
+      "anchor": {
+       "chain": "base-mainnet",
+       "anchorTx": null,
+       "anchorBlock": null,
+       "calldata": "MolTrust/MusicVC/1 SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "signatureStatus": {
+       "state": "unsigned",
+       "reason": "No signature has been produced."
+      }
+     }
+    }
+   }
+  },
+  {
+   "tool": "mt_get_track_provenance",
+   "args": {
+    "credential_id": "1"
+   },
+   "routes": {
+    "/music/credential/1": {
+     "id": "1",
+     "type": [
+      "VerifiableCredential",
+      "VerifiedMusicCredential"
+     ],
+     "issuer": "did:web:api.moltrust.ch",
+     "validFrom": "2026-12-01T00:00:00",
+     "credentialSubject": {
+      "agentDid": "did:moltrust:d34ed796a4dc4698",
+      "humanName": null,
+      "track": {
+       "title": "t",
+       "description": null,
+       "tool": "Suno",
+       "humanOversight": "true",
+       "genre": null,
+       "rights": "CC-BY",
+       "isrc": null,
+       "session": null
+      },
+      "provenance": {
+       "trackHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "issuanceDate": "2026-12-01T00:00:00",
+       "euAiActCompliance": "Article 50(2)"
+      }
+     },
+     "anchor": {
+      "chain": "base-mainnet",
+      "anchorTx": null,
+      "anchorBlock": null,
+      "calldata": "MolTrust/MusicVC/1 SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     },
+     "signatureStatus": {
+      "state": "unsigned",
+      "reason": "No signature has been produced."
+     }
+    }
+   }
+  }
+ ]
+}

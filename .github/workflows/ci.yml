@@ -20,7 +20,7 @@ jobs:
       # deliberately, in its own PR, with the fixes it demands.
       - run: pip install ruff==0.16.0
       - run: ruff check src/
-      - run: ruff format --check src/
+      - run: ruff format --diff src/
 
   typecheck:
     runs-on: ubuntu-latest
@@ -39,7 +39,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
+        python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -48,3 +48,20 @@ jobs:
       - run: pip install -e .
       - run: pip install pytest pytest-asyncio
       - run: pytest tests/ -v
+
+  lock:  # one run, for requirements.lock; removed before the merge
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pip-tools ruff==0.16.0
+      - run: pip-compile -q --generate-hashes --output-file=requirements.lock pyproject.toml
+      - run: ruff format src/ && ruff check src/ || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: generated
+          path: |
+            requirements.lock
+            src/moltrust_mcp_server/*.py

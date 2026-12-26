@@ -27,7 +27,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from moltrust_mcp_server.server import MolTrustClient, mcp
 
-from .conftest import refusal
+from .conftest import TOOLS, refusal
 
 ADDRESS = "0x" + "aB" * 20
 DID = "did:moltrust:a1b2c3d4e5f60718"
@@ -137,7 +137,7 @@ async def call(route: Route, **args) -> str:
             http=http, api_url="https://api.moltrust.ch"
         )
         ctx.request_context.request = MagicMock(query_params={}, headers={})
-        tool = mcp._tool_manager._tools["mt_prediction_link"]
+        tool = TOOLS["mt_prediction_link"]
         return await tool.run({"address": ADDRESS, **args}, context=ctx)
 
 
@@ -193,8 +193,8 @@ async def test_without_a_did_nothing_changes():
 @pytest.mark.asyncio
 async def test_the_description_says_what_a_did_needs():
     tool = {t.name: t for t in await mcp.list_tools()}["mt_prediction_link"]
-    assert {"wallet_signature", "proof"} <= set(tool.inputSchema["properties"])
-    assert tool.inputSchema["required"] == ["address"]
+    assert {"wallet_signature", "proof"} <= set(tool.input_schema["properties"])
+    assert tool.input_schema["required"] == ["address"]
     assert "wallet_signature" in tool.description and "proof" in tool.description
 
 
@@ -216,9 +216,9 @@ async def test_an_agent_that_signs_what_the_tool_says_is_linked():
 async def test_the_field_descriptions_name_the_text():
     tool = {t.name: t for t in await mcp.list_tools()}["mt_prediction_link"]
     text = holder_text("/guard/prediction/wallet-link", "<did>", "<nonce>")
-    fields = tool.inputSchema["$defs"]["HolderProof"]["properties"]
+    fields = tool.input_schema["$defs"]["HolderProof"]["properties"]
     assert text.replace("\n", "\\n") in fields["signatureB64url"]["description"]
-    argument = tool.inputSchema["properties"]["proof"]["description"]
+    argument = tool.input_schema["properties"]["proof"]["description"]
     assert "/prediction/wallet-link" in argument and AUDIENCE in argument
 
 

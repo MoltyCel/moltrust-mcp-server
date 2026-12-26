@@ -18,6 +18,8 @@ import pytest
 
 from moltrust_mcp_server.server import MolTrustClient, mcp
 
+from .conftest import TOOLS
+
 ADDRESS = "0x" + "ab" * 20
 DID = "did:moltrust:a1b2c3d4e5f60718"
 BREAKDOWN = {"roi": 36, "volume": 82, "sampleSize": 94, "recency": 100}
@@ -112,7 +114,7 @@ async def _call(tool: str, answer: dict, args: dict) -> "tuple[str, set]":
         http=http, api_url="https://api.moltrust.ch"
     )
     ctx.request_context.request = MagicMock(query_params={}, headers={})
-    text = await mcp._tool_manager._tools[tool].fn(ctx=ctx, **args)
+    text = await TOOLS[tool].fn(ctx=ctx, **args)
     return text, missing - ALWAYS_ASKED
 
 
@@ -133,7 +135,7 @@ async def test_no_win_loss_record_in_the_output(tool, answer, args):
 
 @pytest.mark.parametrize("tool", [c[0] for c in CASES])
 def test_no_win_rate_in_the_description(tool):
-    description = mcp._tool_manager._tools[tool].description
+    description = TOOLS[tool].description
     assert not re.search(r"win[ /-]?(rate|loss)", description, re.I), description
 
 
