@@ -12,7 +12,7 @@ from moltrust_mcp_server.server import (
     MolTrustClient,
 )
 
-from .conftest import refusal
+from .conftest import TOOLS, refusal
 
 
 @pytest.fixture
@@ -73,7 +73,7 @@ class TestMoltrustRegister:
         )
 
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_register"].fn(
+        result = await TOOLS["moltrust_register"].fn(
             display_name="test-agent",
             platform="openai",
             ctx=ctx,
@@ -86,7 +86,7 @@ class TestMoltrustRegister:
     @pytest.mark.asyncio
     async def test_register_no_api_key(self, mock_client):
         ctx = make_ctx(mock_client, api_key=None)
-        result = await refusal(mcp._tool_manager._tools["moltrust_register"].fn(
+        result = await refusal(TOOLS["moltrust_register"].fn(
             display_name="test",
             platform="test",
             ctx=ctx,
@@ -97,7 +97,7 @@ class TestMoltrustRegister:
     async def test_register_duplicate(self, mock_client):
         mock_client.http.post = AsyncMock(return_value=make_response(409, {}))
         ctx = make_ctx(mock_client)
-        result = await refusal(mcp._tool_manager._tools["moltrust_register"].fn(
+        result = await refusal(TOOLS["moltrust_register"].fn(
             display_name="dup-agent",
             platform="test",
             ctx=ctx,
@@ -120,7 +120,7 @@ class TestMoltrustReputation:
         )
 
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_reputation"].fn(
+        result = await TOOLS["moltrust_reputation"].fn(
             did="did:moltrust:abc123def4567890",
             ctx=ctx,
         )
@@ -141,7 +141,7 @@ class TestMoltrustReputation:
         )
 
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_reputation"].fn(
+        result = await TOOLS["moltrust_reputation"].fn(
             did="did:moltrust:abc123def4567890",
             ctx=ctx,
         )
@@ -164,7 +164,7 @@ class TestMoltrustRate:
         )
 
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_rate"].fn(
+        result = await TOOLS["moltrust_rate"].fn(
             from_did="did:moltrust:aaaaaaaaaaaaaaaa",
             to_did="did:moltrust:bbbbbbbbbbbbbbbb",
             score=4,
@@ -176,7 +176,7 @@ class TestMoltrustRate:
     @pytest.mark.asyncio
     async def test_rate_invalid_score(self, mock_client):
         ctx = make_ctx(mock_client)
-        result = await refusal(mcp._tool_manager._tools["moltrust_rate"].fn(
+        result = await refusal(TOOLS["moltrust_rate"].fn(
             from_did="did:moltrust:aaaaaaaaaaaaaaaa",
             to_did="did:moltrust:bbbbbbbbbbbbbbbb",
             score=6,
@@ -205,7 +205,7 @@ class TestMoltrustCredential:
         )
 
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_credential"].fn(
+        result = await TOOLS["moltrust_credential"].fn(
             action="issue",
             subject_did="did:moltrust:abc123def4567890",
             ctx=ctx,
@@ -230,7 +230,7 @@ class TestMoltrustCredential:
 
         cred_json = json.dumps({"type": "VerifiableCredential"})
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_credential"].fn(
+        result = await TOOLS["moltrust_credential"].fn(
             action="verify",
             credential=cred_json,
             ctx=ctx,
@@ -241,7 +241,7 @@ class TestMoltrustCredential:
     @pytest.mark.asyncio
     async def test_invalid_action(self, mock_client):
         ctx = make_ctx(mock_client)
-        result = await refusal(mcp._tool_manager._tools["moltrust_credential"].fn(
+        result = await refusal(TOOLS["moltrust_credential"].fn(
             action="delete",
             ctx=ctx,
         ))
@@ -267,7 +267,7 @@ class TestMoltrustDepositInfo:
         )
 
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_deposit_info"].fn(
+        result = await TOOLS["moltrust_deposit_info"].fn(
             ctx=ctx,
         )
         assert "0xWALLET" in result
@@ -280,7 +280,7 @@ class TestMoltrustDepositInfo:
         mock_client.http.get = AsyncMock(return_value=make_response(200, {}))
 
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_deposit_info"].fn(
+        result = await TOOLS["moltrust_deposit_info"].fn(
             ctx=ctx,
         )
         assert "?" in result
@@ -290,7 +290,7 @@ class TestMoltrustDepositInfo:
         mock_client.http.get = AsyncMock(return_value=make_response(500, {}))
 
         ctx = make_ctx(mock_client)
-        result = await refusal(mcp._tool_manager._tools["moltrust_deposit_info"].fn(
+        result = await refusal(TOOLS["moltrust_deposit_info"].fn(
             ctx=ctx,
         ))
         assert "Error 500" in result
@@ -315,7 +315,7 @@ class TestMoltrustClaimDeposit:
         )
 
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_claim_deposit"].fn(
+        result = await TOOLS["moltrust_claim_deposit"].fn(
             tx_hash="0x" + "a1" * 32,
             did="did:moltrust:abc123def4567890",
             ctx=ctx,
@@ -326,7 +326,7 @@ class TestMoltrustClaimDeposit:
     @pytest.mark.asyncio
     async def test_claim_no_api_key(self, mock_client):
         ctx = make_ctx(mock_client, api_key=None)
-        result = await refusal(mcp._tool_manager._tools["moltrust_claim_deposit"].fn(
+        result = await refusal(TOOLS["moltrust_claim_deposit"].fn(
             tx_hash="0x" + "a1" * 32,
             did="did:moltrust:abc123def4567890",
             ctx=ctx,
@@ -336,7 +336,7 @@ class TestMoltrustClaimDeposit:
     @pytest.mark.asyncio
     async def test_claim_invalid_tx_hash_no_prefix(self, mock_client):
         ctx = make_ctx(mock_client)
-        result = await refusal(mcp._tool_manager._tools["moltrust_claim_deposit"].fn(
+        result = await refusal(TOOLS["moltrust_claim_deposit"].fn(
             tx_hash="a1" * 32,
             did="did:moltrust:abc123def4567890",
             ctx=ctx,
@@ -346,7 +346,7 @@ class TestMoltrustClaimDeposit:
     @pytest.mark.asyncio
     async def test_claim_invalid_tx_hash_too_short(self, mock_client):
         ctx = make_ctx(mock_client)
-        result = await refusal(mcp._tool_manager._tools["moltrust_claim_deposit"].fn(
+        result = await refusal(TOOLS["moltrust_claim_deposit"].fn(
             tx_hash="0xabc",
             did="did:moltrust:abc123def4567890",
             ctx=ctx,
@@ -358,7 +358,7 @@ class TestMoltrustClaimDeposit:
         mock_client.http.post = AsyncMock(return_value=make_response(409, {}))
 
         ctx = make_ctx(mock_client)
-        result = await refusal(mcp._tool_manager._tools["moltrust_claim_deposit"].fn(
+        result = await refusal(TOOLS["moltrust_claim_deposit"].fn(
             tx_hash="0x" + "a1" * 32,
             did="did:moltrust:abc123def4567890",
             ctx=ctx,
@@ -377,7 +377,7 @@ class TestMoltrustClaimDeposit:
         )
 
         ctx = make_ctx(mock_client)
-        result = await refusal(mcp._tool_manager._tools["moltrust_claim_deposit"].fn(
+        result = await refusal(TOOLS["moltrust_claim_deposit"].fn(
             tx_hash="0x" + "a1" * 32,
             did="did:moltrust:abc123def4567890",
             ctx=ctx,
@@ -400,7 +400,7 @@ class TestMoltrustStats:
         )
 
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_stats"].fn(
+        result = await TOOLS["moltrust_stats"].fn(
             ctx=ctx,
         )
         assert "42" in result
@@ -412,7 +412,7 @@ class TestMoltrustStats:
         mock_client.http.get = AsyncMock(return_value=make_response(503, {}))
 
         ctx = make_ctx(mock_client)
-        result = await refusal(mcp._tool_manager._tools["moltrust_stats"].fn(
+        result = await refusal(TOOLS["moltrust_stats"].fn(
             ctx=ctx,
         ))
         assert "Error 503" in result
@@ -440,7 +440,7 @@ class TestMoltrustDepositHistory:
         )
 
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_deposit_history"].fn(
+        result = await TOOLS["moltrust_deposit_history"].fn(
             did="did:moltrust:abc123def4567890",
             ctx=ctx,
         )
@@ -460,7 +460,7 @@ class TestMoltrustDepositHistory:
         )
 
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_deposit_history"].fn(
+        result = await TOOLS["moltrust_deposit_history"].fn(
             did="did:moltrust:abc123def4567890",
             ctx=ctx,
         )
@@ -469,7 +469,7 @@ class TestMoltrustDepositHistory:
     @pytest.mark.asyncio
     async def test_history_no_api_key(self, mock_client):
         ctx = make_ctx(mock_client, api_key=None)
-        result = await refusal(mcp._tool_manager._tools["moltrust_deposit_history"].fn(
+        result = await refusal(TOOLS["moltrust_deposit_history"].fn(
             did="did:moltrust:abc123def4567890",
             ctx=ctx,
         ))
@@ -487,7 +487,7 @@ class TestMoltrustDepositHistory:
         )
 
         ctx = make_ctx(mock_client)
-        result = await refusal(mcp._tool_manager._tools["moltrust_deposit_history"].fn(
+        result = await refusal(TOOLS["moltrust_deposit_history"].fn(
             did="did:moltrust:abc123def4567890",
             ctx=ctx,
         ))
@@ -509,7 +509,7 @@ class TestMoltguardScore:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltguard_score"].fn(
+        result = await TOOLS["moltguard_score"].fn(
             address="0x1234567890abcdef1234567890abcdef12345678",
             ctx=ctx,
         )
@@ -520,7 +520,7 @@ class TestMoltguardScore:
     async def test_score_error(self, mock_client):
         mock_client.http.get = AsyncMock(return_value=make_response(400, {}))
         ctx = make_ctx(mock_client)
-        result = await refusal(mcp._tool_manager._tools["moltguard_score"].fn(
+        result = await refusal(TOOLS["moltguard_score"].fn(
             address="invalid",
             ctx=ctx,
         ))
@@ -550,7 +550,7 @@ class TestMoltguardSybil:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltguard_sybil"].fn(
+        result = await TOOLS["moltguard_sybil"].fn(
             address="0xabc",
             ctx=ctx,
         )
@@ -585,7 +585,7 @@ class TestMoltguardSybil:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltguard_sybil"].fn(
+        result = await TOOLS["moltguard_sybil"].fn(
             address="0xabc",
             ctx=ctx,
         )
@@ -613,7 +613,7 @@ class TestMoltguardMarket:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltguard_market"].fn(
+        result = await TOOLS["moltguard_market"].fn(
             market_id="market123",
             ctx=ctx,
         )
@@ -640,7 +640,7 @@ class TestMoltguardFeed:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltguard_feed"].fn(ctx=ctx)
+        result = await TOOLS["moltguard_feed"].fn(ctx=ctx)
         assert "20" in result
         assert "65" in result
 
@@ -656,7 +656,7 @@ class TestMoltguardFeed:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltguard_feed"].fn(ctx=ctx)
+        result = await TOOLS["moltguard_feed"].fn(ctx=ctx)
         assert "No anomalies" in result
 
 
@@ -673,7 +673,7 @@ class TestMoltguardCredentials:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltguard_credential_issue"].fn(
+        result = await TOOLS["moltguard_credential_issue"].fn(
             address="0xabc",
             ctx=ctx,
         )
@@ -691,7 +691,7 @@ class TestMoltguardCredentials:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltguard_credential_verify"].fn(
+        result = await TOOLS["moltguard_credential_verify"].fn(
             jws="eyJhbGciOiJFZERTQSJ9.payload.sig",
             ctx=ctx,
         )
@@ -708,7 +708,7 @@ class TestMoltguardCredentials:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltguard_credential_verify"].fn(
+        result = await TOOLS["moltguard_credential_verify"].fn(
             jws="bad.jws.token",
             ctx=ctx,
         )
@@ -728,7 +728,7 @@ class TestMtShopping:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_shopping_info"].fn(ctx=ctx)
+        result = await TOOLS["mt_shopping_info"].fn(ctx=ctx)
         assert "MT Shopping" in result
 
     @pytest.mark.asyncio
@@ -744,7 +744,7 @@ class TestMtShopping:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_shopping_verify"].fn(
+        result = await TOOLS["mt_shopping_verify"].fn(
             credential_jws="eyJ.test.jws",
             transaction_amount=99.99,
             transaction_currency="USDC",
@@ -766,7 +766,7 @@ class TestMtShopping:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_shopping_issue_vc"].fn(
+        result = await TOOLS["mt_shopping_issue_vc"].fn(
             agent_did="did:moltrust:agent1",
             human_did="did:moltrust:human1",
             spend_limit=500.0,
@@ -791,7 +791,7 @@ class TestMtTravel:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_travel_info"].fn(ctx=ctx)
+        result = await TOOLS["mt_travel_info"].fn(ctx=ctx)
         assert "MT Travel" in result
 
     @pytest.mark.asyncio
@@ -808,7 +808,7 @@ class TestMtTravel:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_travel_verify"].fn(
+        result = await TOOLS["mt_travel_verify"].fn(
             agent_did="did:base:0xagent",
             vc_json='{"type":"TravelAgentCredential"}',
             merchant="hilton.com",
@@ -831,7 +831,7 @@ class TestMtTravel:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_travel_issue_vc"].fn(
+        result = await TOOLS["mt_travel_issue_vc"].fn(
             agent_did="did:base:0xagent",
             principal_did="did:base:acme",
             segments="hotel,flight",
@@ -860,7 +860,7 @@ class TestMtSkill:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_skill_audit"].fn(
+        result = await TOOLS["mt_skill_audit"].fn(
             github_url="https://github.com/example/skill",
             ctx=ctx,
         )
@@ -899,7 +899,7 @@ class TestMtSkill:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_skill_audit"].fn(
+        result = await TOOLS["mt_skill_audit"].fn(
             github_url="https://github.com/evil/skill",
             ctx=ctx,
         )
@@ -928,7 +928,7 @@ class TestMtSkill:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_skill_verify"].fn(
+        result = await TOOLS["mt_skill_verify"].fn(
             skill_hash="sha256:abc123",
             ctx=ctx,
         )
@@ -947,7 +947,7 @@ class TestMtSkill:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_skill_verify"].fn(
+        result = await TOOLS["mt_skill_verify"].fn(
             skill_hash="sha256:unknown",
             ctx=ctx,
         )
@@ -972,7 +972,7 @@ class TestMtSkill:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_skill_issue_vc"].fn(
+        result = await TOOLS["mt_skill_issue_vc"].fn(
             author_did="did:base:0xauthor",
             repository_url="https://github.com/example/skill",
             ctx=ctx,
@@ -1010,7 +1010,7 @@ class TestMoltrustErc8004:
         )
 
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_erc8004"].fn(
+        result = await TOOLS["moltrust_erc8004"].fn(
             action="card",
             did="did:moltrust:abc123def4567890",
             ctx=ctx,
@@ -1023,7 +1023,7 @@ class TestMoltrustErc8004:
     async def test_card_not_found(self, mock_client):
         mock_client.http.get = AsyncMock(return_value=make_response(404, {}))
         ctx = make_ctx(mock_client)
-        result = await refusal(mcp._tool_manager._tools["moltrust_erc8004"].fn(
+        result = await refusal(TOOLS["moltrust_erc8004"].fn(
             action="card",
             did="did:moltrust:0000000000000000",
             ctx=ctx,
@@ -1033,7 +1033,7 @@ class TestMoltrustErc8004:
     @pytest.mark.asyncio
     async def test_card_missing_did(self, mock_client):
         ctx = make_ctx(mock_client)
-        result = await refusal(mcp._tool_manager._tools["moltrust_erc8004"].fn(
+        result = await refusal(TOOLS["moltrust_erc8004"].fn(
             action="card",
             ctx=ctx,
         ))
@@ -1065,7 +1065,7 @@ class TestMoltrustErc8004:
         )
 
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["moltrust_erc8004"].fn(
+        result = await TOOLS["moltrust_erc8004"].fn(
             action="resolve",
             agent_id=21023,
             ctx=ctx,
@@ -1079,7 +1079,7 @@ class TestMoltrustErc8004:
     async def test_resolve_not_found(self, mock_client):
         mock_client.http.get = AsyncMock(return_value=make_response(404, {}))
         ctx = make_ctx(mock_client)
-        result = await refusal(mcp._tool_manager._tools["moltrust_erc8004"].fn(
+        result = await refusal(TOOLS["moltrust_erc8004"].fn(
             action="resolve",
             agent_id=99999,
             ctx=ctx,
@@ -1089,7 +1089,7 @@ class TestMoltrustErc8004:
     @pytest.mark.asyncio
     async def test_resolve_invalid_id(self, mock_client):
         ctx = make_ctx(mock_client)
-        result = await refusal(mcp._tool_manager._tools["moltrust_erc8004"].fn(
+        result = await refusal(TOOLS["moltrust_erc8004"].fn(
             action="resolve",
             agent_id=0,
             ctx=ctx,
@@ -1099,7 +1099,7 @@ class TestMoltrustErc8004:
     @pytest.mark.asyncio
     async def test_invalid_action(self, mock_client):
         ctx = make_ctx(mock_client)
-        result = await refusal(mcp._tool_manager._tools["moltrust_erc8004"].fn(
+        result = await refusal(TOOLS["moltrust_erc8004"].fn(
             action="foo",
             ctx=ctx,
         ))
@@ -1124,7 +1124,7 @@ class TestMtPrediction:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_prediction_link"].fn(
+        result = await TOOLS["mt_prediction_link"].fn(
             address="0x1234567890abcdef1234567890abcdef12345678",
             ctx=ctx,
         )
@@ -1145,7 +1145,7 @@ class TestMtPrediction:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await refusal(mcp._tool_manager._tools["mt_prediction_link"].fn(
+        result = await refusal(TOOLS["mt_prediction_link"].fn(
             address="not-an-address",
             ctx=ctx,
         ))
@@ -1166,7 +1166,7 @@ class TestMtPrediction:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_prediction_link"].fn(
+        result = await TOOLS["mt_prediction_link"].fn(
             address="0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
             ctx=ctx,
         )
@@ -1209,7 +1209,7 @@ class TestMtPrediction:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_prediction_wallet"].fn(
+        result = await TOOLS["mt_prediction_wallet"].fn(
             address="0x1234567890abcdef1234567890abcdef12345678",
             ctx=ctx,
         )
@@ -1230,7 +1230,7 @@ class TestMtPrediction:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await refusal(mcp._tool_manager._tools["mt_prediction_wallet"].fn(
+        result = await refusal(TOOLS["mt_prediction_wallet"].fn(
             address="0x0000000000000000000000000000000000000000",
             ctx=ctx,
         ))
@@ -1262,7 +1262,7 @@ class TestMtPrediction:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_prediction_leaderboard"].fn(ctx=ctx)
+        result = await TOOLS["mt_prediction_leaderboard"].fn(ctx=ctx)
         assert "#1" in result
         assert "#2" in result
         assert "Score:95" in result
@@ -1279,7 +1279,7 @@ class TestMtPrediction:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_prediction_leaderboard"].fn(ctx=ctx)
+        result = await TOOLS["mt_prediction_leaderboard"].fn(ctx=ctx)
         assert "No entries" in result
 
     @pytest.mark.asyncio
@@ -1301,7 +1301,7 @@ class TestMtPrediction:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_prediction_leaderboard"].fn(
+        result = await TOOLS["mt_prediction_leaderboard"].fn(
             limit=5,
             ctx=ctx,
         )
@@ -1326,7 +1326,7 @@ class TestMtPrediction:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_prediction_link"].fn(
+        result = await TOOLS["mt_prediction_link"].fn(
             address="0xabcdef1234567890abcdef1234567890abcdef12",
             did="did:moltrust:a1b2c3d4e5f60718",
             wallet_signature="0x" + "1f" * 65,
@@ -1349,7 +1349,7 @@ class TestMtPrediction:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await refusal(mcp._tool_manager._tools["mt_prediction_wallet"].fn(
+        result = await refusal(TOOLS["mt_prediction_wallet"].fn(
             address="0x1234567890abcdef1234567890abcdef12345678",
             ctx=ctx,
         ))
@@ -1378,7 +1378,7 @@ class TestMtSalesguard:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_salesguard_verify"].fn(
+        result = await TOOLS["mt_salesguard_verify"].fn(
             product_id="AIRMAX-90-WHITE-43",
             ctx=ctx,
         )
@@ -1411,7 +1411,7 @@ class TestMtSalesguard:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_salesguard_verify"].fn(
+        result = await TOOLS["mt_salesguard_verify"].fn(
             product_id="UNKNOWN-999",
             ctx=ctx,
         )
@@ -1428,7 +1428,7 @@ class TestMtSalesguard:
         mock_client.http.get = AsyncMock(
             return_value=make_response(200, {"product_id": "X", "verified": False})
         )
-        result = await mcp._tool_manager._tools["mt_salesguard_verify"].fn(
+        result = await TOOLS["mt_salesguard_verify"].fn(
             product_id="X", ctx=make_ctx(mock_client)
         )
         assert "risk" not in result.lower()
@@ -1447,7 +1447,7 @@ class TestMtSalesguard:
                 },
             )
         )
-        result = await mcp._tool_manager._tools["mt_salesguard_verify"].fn(
+        result = await TOOLS["mt_salesguard_verify"].fn(
             product_id="SKU-1", ctx=make_ctx(mock_client)
         )
         assert "Risk Level: MEDIUM" in result
@@ -1473,7 +1473,7 @@ class TestMtSalesguard:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_salesguard_reseller"].fn(
+        result = await TOOLS["mt_salesguard_reseller"].fn(
             reseller_did="did:web:sneakerstore.com",
             ctx=ctx,
         )
@@ -1494,7 +1494,7 @@ class TestMtSalesguard:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_salesguard_reseller"].fn(
+        result = await TOOLS["mt_salesguard_reseller"].fn(
             reseller_did="did:web:unknown.com",
             ctx=ctx,
         )
@@ -1516,7 +1516,7 @@ class TestMtSalesguard:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_salesguard_register"].fn(
+        result = await TOOLS["mt_salesguard_register"].fn(
             name="NewBrand",
             domain="newbrand.com",
             ctx=ctx,
@@ -1537,7 +1537,7 @@ class TestMtSalesguard:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await refusal(mcp._tool_manager._tools["mt_salesguard_register"].fn(
+        result = await refusal(TOOLS["mt_salesguard_register"].fn(
             name="",
             domain="test.com",
             ctx=ctx,
@@ -1576,7 +1576,7 @@ class TestMtFantasy:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_fantasy_commit"].fn(
+        result = await TOOLS["mt_fantasy_commit"].fn(
             agent_did="did:moltrust:a1b2c3d4e5f67890",
             contest_id="dk-nfl-sun-main-2026w14",
             platform="draftkings",
@@ -1601,7 +1601,7 @@ class TestMtFantasy:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await refusal(mcp._tool_manager._tools["mt_fantasy_commit"].fn(
+        result = await refusal(TOOLS["mt_fantasy_commit"].fn(
             agent_did="bad-did",
             contest_id="test",
             platform="draftkings",
@@ -1615,7 +1615,7 @@ class TestMtFantasy:
     @pytest.mark.asyncio
     async def test_fantasy_commit_invalid_json(self, mock_client):
         ctx = make_ctx(mock_client)
-        result = await refusal(mcp._tool_manager._tools["mt_fantasy_commit"].fn(
+        result = await refusal(TOOLS["mt_fantasy_commit"].fn(
             agent_did="did:moltrust:a1b2c3d4e5f67890",
             contest_id="test",
             platform="draftkings",
@@ -1659,7 +1659,7 @@ class TestMtFantasy:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_fantasy_verify"].fn(
+        result = await TOOLS["mt_fantasy_verify"].fn(
             commitment_hash="e6a4b34d31a30cd993bf87a3543530cfd030e012b71e7f1fa979e7c74311f0a0",
             ctx=ctx,
         )
@@ -1680,7 +1680,7 @@ class TestMtFantasy:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await refusal(mcp._tool_manager._tools["mt_fantasy_verify"].fn(
+        result = await refusal(TOOLS["mt_fantasy_verify"].fn(
             commitment_hash="0000000000000000000000000000000000000000000000000000000000000000",
             ctx=ctx,
         ))
@@ -1717,7 +1717,7 @@ class TestMtFantasy:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_fantasy_history"].fn(
+        result = await TOOLS["mt_fantasy_history"].fn(
             did="did:moltrust:a1b2c3d4e5f67890",
             ctx=ctx,
         )
@@ -1738,7 +1738,7 @@ class TestMtFantasy:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await refusal(mcp._tool_manager._tools["mt_fantasy_history"].fn(
+        result = await refusal(TOOLS["mt_fantasy_history"].fn(
             did="did:moltrust:0000000000000000",
             ctx=ctx,
         ))
@@ -1753,15 +1753,16 @@ class TestMtSwarm:
                 200,
                 {
                     "evidence_hash": "sha256:abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890",
-                    "base_tx_hash": "0x1234abcd5678ef90",
-                    "anchored_at": "2026-03-17T20:00:00Z",
+                    "base_tx_hash": None,
+                    "anchored_at": None,
                     "valid_for_endorsement_until": "2026-03-20T20:00:00Z",
                     "agent_did": "did:moltrust:455d06aa3d9d4fac",
+                    "mutual": False,
                 },
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_create_interaction_proof"].fn(
+        result = await TOOLS["mt_create_interaction_proof"].fn(
             api_key="mt_test_key",
             agent_a="did:moltrust:455d06aa3d9d4fac",
             agent_b="did:moltrust:d34ed796a4dc4698",
@@ -1769,7 +1770,7 @@ class TestMtSwarm:
         )
         assert "Interaction Proof Created" in result
         assert "sha256:" in result
-        assert "0x1234" in result
+        assert "None" not in result
         assert "mt_endorse_agent" in result
         mock_client.http.post.assert_called_once()
 
@@ -1784,7 +1785,7 @@ class TestMtSwarm:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await refusal(mcp._tool_manager._tools["mt_create_interaction_proof"].fn(
+        result = await refusal(TOOLS["mt_create_interaction_proof"].fn(
             api_key="mt_test_key",
             agent_a="did:moltrust:same",
             agent_b="did:moltrust:same",
@@ -1817,7 +1818,7 @@ class TestMtSwarm:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_endorse_agent"].fn(
+        result = await TOOLS["mt_endorse_agent"].fn(
             endorser_api_key="mt_test_key",
             endorsed_did="did:moltrust:d34ed796a4dc4698",
             skill="python",
@@ -1843,7 +1844,7 @@ class TestMtSwarm:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await refusal(mcp._tool_manager._tools["mt_endorse_agent"].fn(
+        result = await refusal(TOOLS["mt_endorse_agent"].fn(
             endorser_api_key="mt_test_key",
             endorsed_did="did:moltrust:same",
             skill="python",
@@ -1871,7 +1872,7 @@ class TestMtSwarm:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_get_trust_score"].fn(
+        result = await TOOLS["mt_get_trust_score"].fn(
             did="did:test:nobody",
             ctx=ctx,
         )
@@ -1904,7 +1905,7 @@ class TestMtSwarm:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_get_trust_score"].fn(
+        result = await TOOLS["mt_get_trust_score"].fn(
             did="did:moltrust:scored_agent",
             ctx=ctx,
         )
@@ -1938,7 +1939,7 @@ class TestMtSwarm:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_get_trust_score"].fn(
+        result = await TOOLS["mt_get_trust_score"].fn(
             did="did:moltrust:phase2_agent",
             ctx=ctx,
         )
@@ -1985,7 +1986,7 @@ class TestMtSwarm:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_get_swarm_graph"].fn(
+        result = await TOOLS["mt_get_swarm_graph"].fn(
             did="did:moltrust:target",
             ctx=ctx,
         )
@@ -2017,7 +2018,7 @@ class TestMtSwarm:
             )
         )
         ctx = make_ctx(mock_client)
-        result = await mcp._tool_manager._tools["mt_get_swarm_stats"].fn(
+        result = await TOOLS["mt_get_swarm_stats"].fn(
             ctx=ctx,
         )
         assert "Total Agents: 13" in result
@@ -2055,7 +2056,7 @@ class TestSessionKeyIsolation:
         shared = MolTrustClient(http=http, api_url="https://api.moltrust.ch")
         ctx_a = make_ctx(shared, api_key="keyA")
         ctx_b = make_ctx(shared, api_key="keyB")
-        reg = mcp._tool_manager._tools["moltrust_register"].fn
+        reg = TOOLS["moltrust_register"].fn
 
         for _ in range(25):  # repeat to expose any scheduling-dependent bleed
             calls.clear()
@@ -2073,7 +2074,7 @@ class TestSessionKeyIsolation:
         monkeypatch.setenv("MOLTRUST_API_KEY", "SERVER-WIDE-KEY")
         mock_client.http.post = AsyncMock(return_value=make_response(200, {}))
         ctx = make_ctx(mock_client, api_key=None)
-        result = await refusal(mcp._tool_manager._tools["moltrust_register"].fn(
+        result = await refusal(TOOLS["moltrust_register"].fn(
             display_name="x", platform="test", ctx=ctx))
         assert "No MolTrust API key" in result
         mock_client.http.post.assert_not_called()  # no POST — no fallback to env
@@ -2084,7 +2085,7 @@ class TestSessionKeyIsolation:
             200, {"did": "did:moltrust:abc123def4567890",
                   "display_name": "MyAgent", "status": "registered"}))
         ctx = make_ctx(mock_client, api_key="validkey")
-        result = await mcp._tool_manager._tools["moltrust_register"].fn(
+        result = await TOOLS["moltrust_register"].fn(
             display_name="MyAgent", platform="test", ctx=ctx)
         assert "registered" in result.lower()
         mock_client.http.post.assert_called_once()
@@ -2096,7 +2097,7 @@ class TestSessionKeyIsolation:
     async def test_no_key_message_names_the_registration_call(self, mock_client):
         """Until 2026-12-23 the message sent the caller to https://api.moltrust.ch,
         which answers 404. It names the call that returns a key: method and path."""
-        result = await refusal(mcp._tool_manager._tools["moltrust_register"].fn(
+        result = await refusal(TOOLS["moltrust_register"].fn(
             display_name="x", platform="test", ctx=make_ctx(mock_client, api_key=None)))
         assert re.findall(r"(?:(\w+) )?(https?://[^\s,;)]+)", result) == [
             ("POST", "https://api.moltrust.ch/identity/register-usage")]
@@ -2105,7 +2106,7 @@ class TestSessionKeyIsolation:
     async def test_no_key_message_does_not_invite_a_key_in_the_url(self, mock_client):
         """The server reads the key from X-API-Key or a Bearer header only; a key
         in the query string is ignored and ends up in access logs on the way."""
-        result = await refusal(mcp._tool_manager._tools["moltrust_register"].fn(
+        result = await refusal(TOOLS["moltrust_register"].fn(
             display_name="x", platform="test", ctx=make_ctx(mock_client, api_key=None)))
         assert "api_key=" not in result
         assert "X-API-Key" in result and "Bearer" in result
@@ -2155,7 +2156,7 @@ _MISSING = object()
 
 async def _endorse(mock_client, vc):
     mock_client.http.post = AsyncMock(return_value=make_response(200, vc))
-    return await mcp._tool_manager._tools["mt_endorse_agent"].fn(
+    return await TOOLS["mt_endorse_agent"].fn(
         endorser_api_key="mt_test_key",
         endorsed_did="did:moltrust:d34ed796a4dc4698",
         skill="python",

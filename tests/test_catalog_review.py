@@ -12,7 +12,7 @@ import pytest
 
 from moltrust_mcp_server.server import mcp
 
-from .conftest import refusal
+from .conftest import TOOLS, refusal
 from .test_server import make_ctx, make_response, mock_client  # noqa: F401
 
 DID = "did:moltrust:d34ed796a4dc4698"
@@ -41,7 +41,7 @@ NEEDS_KEY = {
 
 
 def tool(name):
-    return mcp._tool_manager._tools[name].fn
+    return TOOLS[name].fn
 
 
 @pytest.fixture(scope="module")
@@ -70,7 +70,7 @@ async def test_no_tool_requires_a_key_as_an_argument(tools):
     asking = [
         (t.name, p)
         for t in tools
-        for p in t.inputSchema.get("required", [])
+        for p in t.input_schema.get("required", [])
         if "key" in p
     ]
     assert asking == []
@@ -81,7 +81,7 @@ async def test_no_tool_is_for_the_operator_only(tools):
     admin = [
         t.name
         for t in tools
-        if "admin" in " ".join([t.title or "", t.description, *t.inputSchema["properties"]]).lower()
+        if "admin" in " ".join([t.title or "", t.description, *t.input_schema["properties"]]).lower()
     ]
     assert admin == []
 

@@ -11,9 +11,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from moltrust_mcp_server.server import mcp
-
-from .conftest import refusal
+from .conftest import TOOLS, refusal
 from .test_server import make_ctx, make_response, mock_client  # noqa: F401
 
 DID = "did:moltrust:aaaabbbbccccdddd"
@@ -24,7 +22,7 @@ REVOKED = {"did": DID, "at": "2026-12-01T00:00:00.000Z", "reason": "key_compromi
 def verify(mock_client):  # noqa: F811
     async def ask(status: int, answer: dict) -> str:
         mock_client.http.post = AsyncMock(return_value=make_response(status, answer))
-        tool = mcp._tool_manager._tools["moltguard_credential_verify"].fn
+        tool = TOOLS["moltguard_credential_verify"].fn
         return await tool(jws="a.b.c", ctx=make_ctx(mock_client))
 
     return ask

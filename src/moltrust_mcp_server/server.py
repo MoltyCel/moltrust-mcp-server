@@ -9,16 +9,15 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _dist_version
-from typing import Annotated
+from typing import Annotated, Any
 
 import httpx
-from mcp.server.fastmcp import Context, FastMCP
-from mcp.server.fastmcp.exceptions import ToolError
-from mcp.server.session import ServerSession
-from mcp.types import ToolAnnotations
+from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import BaseModel, Field
 
-from . import autoregister
+from . import answers, autoregister
 
 API_URL_DEFAULT = "https://api.moltrust.ch"
 GUARD_PREFIX = "/guard"
@@ -40,11 +39,35 @@ class MolTrustClient:
     api_url: str
 
 
+class _ApiClient(httpx.AsyncClient):
+    """Puts a request the API never answered into words.
+
+    The library passes on the text of a ToolError and nothing of any other
+    exception: the caller would read "Error executing tool" and no reason.
+    """
+
+    async def request(
+        self, method: str, url: httpx.URL | str, **kwargs: Any
+    ) -> httpx.Response:
+        try:
+            return await super().request(method, url, **kwargs)
+        except httpx.InvalidURL as e:
+            raise ToolError(
+                f"An argument cannot be part of a URL: {e}\n"
+                "Next step: correct it and call again."
+            ) from None
+        except httpx.TransportError as e:
+            raise ToolError(
+                f"MolTrust did not answer ({type(e).__name__}).\n"
+                f"Next step: {_after_no_answer(method, str(url))}"
+            ) from None
+
+
 @asynccontextmanager
-async def lifespan(server: FastMCP) -> AsyncIterator[MolTrustClient]:
+async def lifespan(server: MCPServer) -> AsyncIterator[MolTrustClient]:
     api_url = os.environ.get("MOLTRUST_API_URL", API_URL_DEFAULT).rstrip("/")
 
-    async with httpx.AsyncClient(
+    async with _ApiClient(
         base_url=api_url,
         timeout=TIMEOUT,
         headers={"User-Agent": f"moltrust-mcp-server/{VERSION}"},
@@ -52,8 +75,9 @@ async def lifespan(server: FastMCP) -> AsyncIterator[MolTrustClient]:
         yield MolTrustClient(http=http, api_url=api_url)
 
 
-mcp = FastMCP(
+mcp = MCPServer(
     "moltrust",
+    version=PACKAGE_VERSION,
     instructions=(
         "MolTrust — Trust Infrastructure for AI Agents. "
         "Register agents, verify identities, query reputation scores, "
@@ -64,6 +88,9 @@ mcp = FastMCP(
         "verify shopping/travel/skill credentials, and audit agent skills."
     ),
     lifespan=lifespan,
+    # The tools never change while the server runs, so there is nothing to tell a
+    # subscriber, and each open subscription would hold a connection.
+    subscriptions=False,
 )
 
 
@@ -91,7 +118,7 @@ def _maybe_autoregister(ctx, client: MolTrustClient) -> None:
     )
 
 
-def _client(ctx: Context[ServerSession, MolTrustClient] | None) -> MolTrustClient:
+def _client(ctx: Context[MolTrustClient] | None) -> MolTrustClient:
     assert ctx is not None, "MCP context required"
     client = ctx.request_context.lifespan_context
     _maybe_autoregister(ctx, client)
@@ -183,8 +210,9 @@ def _guard_headers(ctx) -> dict[str, str]:
     return {"X-API-Key": key} if key else {}
 
 
-# A refusal has to be raised. FastMCP sets `isError` only then; a returned text is
-# a result, whatever it says. tests/test_refusals_are_errors.py holds every tool to it.
+# A refusal has to be raised, as a ToolError. The library sets `isError` only then, and
+# passes on the text of no other exception. tests/test_refusals_are_errors.py holds
+# every tool to it.
 _SAME_AGAIN = "Repeating the call unchanged gives the same answer."
 
 
@@ -214,6 +242,16 @@ def _free_tier_text(body: object) -> "str | None":
     if block.get("attestation_url"):
         lines.append(f"Attestation (free): {block['attestation_url']}")
     return "\n".join(lines)
+
+
+def _after_no_answer(method: str, path: str) -> str:
+    # A POST to a .../verify route only reads.
+    if method != "GET" and not path.endswith("/verify"):
+        return (
+            "check whether the call may have taken effect before you repeat it. "
+            "Service status: https://status.moltrust.ch"
+        )
+    return "try again in a minute. Service status: https://status.moltrust.ch"
 
 
 def _next_step(resp: httpx.Response, body: object) -> str:
@@ -258,14 +296,7 @@ def _next_step(resp: httpx.Response, body: object) -> str:
         return _SAME_AGAIN
     if isinstance(body, dict) and body.get("error") == "temporarily_disabled":
         return "do not retry now, this route is switched off until further notice."
-    # A POST to a .../verify route only reads.
-    request = resp.request
-    if request.method != "GET" and not request.url.path.endswith("/verify"):
-        return (
-            "check whether the call may have taken effect before you repeat it. "
-            "Service status: https://status.moltrust.ch"
-        )
-    return "try again in a minute. Service status: https://status.moltrust.ch"
+    return _after_no_answer(resp.request.method, resp.request.url.path)
 
 
 def _refused(resp: httpx.Response, note: str = "", step: str = "") -> ToolError:
@@ -285,6 +316,14 @@ def _refused(resp: httpx.Response, note: str = "", step: str = "") -> ToolError:
     text = " ".join(part for part in (note, reason) if part) or "no reason given"
     return ToolError(
         f"Error {resp.status_code}: {text}\nNext step: {step or _next_step(resp, body)}"
+    )
+
+
+def _answer(text: str, model: type, data: dict) -> CallToolResult:
+    """The text, and next to it the fields of `data` that `model` lists (answers.py)."""
+    return CallToolResult(
+        content=[TextContent(type="text", text=text)],
+        structured_content={k: data[k] for k in model.__annotations__ if k in data},
     )
 
 
@@ -421,18 +460,28 @@ def _wallet_error(data: dict) -> str:
 # it charges the caller (credits or an x402 price), moves credits, books a
 # deposit, or makes us pay gas for an on-chain write. A paid read counts too.
 #
+# `open_world_hint` says whether the call reaches beyond MolTrust's own records:
+# a chain, Polymarket, GitHub. The test names the reason per tool.
+#
 # These are hints. Whether a client asks is still its own decision.
-_READ = ToolAnnotations(readOnlyHint=True)
-_FREE_WRITE = ToolAnnotations(
-    readOnlyHint=False, destructiveHint=False, idempotentHint=False
-)
-_FREE_WRITE_IDEMPOTENT = ToolAnnotations(
-    readOnlyHint=False, destructiveHint=False, idempotentHint=True
-)
-_MONEY = ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=False)
-_MONEY_IDEMPOTENT = ToolAnnotations(
-    readOnlyHint=False, destructiveHint=True, idempotentHint=True
-)
+def _writes(*, destructive: bool, idempotent: bool) -> ToolAnnotations:
+    return ToolAnnotations(
+        read_only_hint=False,
+        destructive_hint=destructive,
+        idempotent_hint=idempotent,
+        open_world_hint=False,
+    )
+
+
+def _outside(hints: ToolAnnotations) -> ToolAnnotations:
+    return hints.model_copy(update={"open_world_hint": True})
+
+
+_READ = ToolAnnotations(read_only_hint=True, open_world_hint=False)
+_FREE_WRITE = _writes(destructive=False, idempotent=False)
+_FREE_WRITE_IDEMPOTENT = _writes(destructive=False, idempotent=True)
+_MONEY = _writes(destructive=True, idempotent=False)
+_MONEY_IDEMPOTENT = _writes(destructive=True, idempotent=True)
 
 
 # ---------------------------------------------------------------------------
@@ -519,7 +568,7 @@ def _withheld_lines(
     return lines
 
 
-@mcp.tool(title="Register an agent", annotations=_MONEY)
+@mcp.tool(title="Register an agent", annotations=_outside(_MONEY))
 async def moltrust_register(
     display_name: Annotated[
         str,
@@ -531,7 +580,7 @@ async def moltrust_register(
         str,
         Field(description='Platform identifier (e.g. "openai", "langchain", "custom")'),
     ],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
+    ctx: Context[MolTrustClient] | None = None,
 ) -> str:
     """Register a new AI agent on MolTrust.
 
@@ -603,8 +652,8 @@ async def moltrust_verify(
             description='Decentralised identifier (e.g. "did:moltrust:a1b2c3d4e5f60718")'
         ),
     ],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.Verification]:
     """Verify an AI agent by its DID.
 
     Checks whether the DID is registered and returns verification status
@@ -633,7 +682,7 @@ async def moltrust_verify(
     if verify_resp.status_code != 200:
         raise _refused(verify_resp)
 
-    v = verify_resp.json()
+    v = {"did": did, **verify_resp.json()}
     verified = v.get("verified", False)
 
     hint = _watch_hint_lines(verify_resp)
@@ -641,7 +690,8 @@ async def moltrust_verify(
     # A withheld answer never falls through to "not found" below.
     withheld = _withheld_lines(v, subject="Verified")
     if withheld:
-        return "\n".join([f"DID:      {did}", *withheld, *hint])
+        text = "\n".join([f"DID:      {did}", *withheld, *hint])
+        return _answer(text, answers.Verification, v)
 
     lines = [
         f"DID:      {did}",
@@ -651,6 +701,8 @@ async def moltrust_verify(
     if card_resp.status_code == 200:
         card = card_resp.json()
         trust = card.get("trust", {})
+        v |= {"name": card.get("name"), "platform": card.get("platform")}
+        v["trust"] = trust
         ratings = trust.get("totalRatings", 0)
         # The card sends `score: null` with `withheld: true` and no reason. It
         # withholds for one cause only, so the fallback names it.
@@ -681,7 +733,7 @@ async def moltrust_verify(
         lines.append("Agent not found in MolTrust registry.")
 
     lines.extend(hint)
-    return "\n".join(lines)
+    return _answer("\n".join(lines), answers.Verification, v)
 
 
 @mcp.tool(title="Read an agent's ratings", annotations=_READ)
@@ -692,8 +744,8 @@ async def moltrust_reputation(
             description='Decentralised identifier (e.g. "did:moltrust:a1b2c3d4e5f60718")'
         ),
     ],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.Reputation]:
     """Get the reputation score for an AI agent.
 
     Returns the aggregate trust score (1-5) and total number of ratings.
@@ -711,17 +763,18 @@ async def moltrust_reputation(
     if resp.status_code != 200:
         raise _refused(resp)
 
-    data = resp.json()
+    data = {"did": did, **resp.json()}
     score = data.get("score", 0)
     total = data.get("total_ratings", 0)
 
     if total == 0:
-        return f"DID: {did}\nReputation: No ratings yet."
+        text = f"DID: {did}\nReputation: No ratings yet."
+    else:
+        text = f"DID: {did}\nScore: {score}/5\nTotal ratings: {total}"
+    return _answer(text, answers.Reputation, data)
 
-    return f"DID: {did}\nScore: {score}/5\nTotal ratings: {total}"
 
-
-@mcp.tool(title="Rate an agent", annotations=_MONEY)
+@mcp.tool(title="Rate an agent", annotations=_outside(_MONEY))
 async def moltrust_rate(
     from_did: Annotated[
         str,
@@ -738,7 +791,7 @@ async def moltrust_rate(
     score: Annotated[
         int, Field(description="Rating from 1 (untrusted) to 5 (highly trusted)")
     ],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
+    ctx: Context[MolTrustClient] | None = None,
 ) -> str:
     """Rate another AI agent (1-5 stars).
 
@@ -796,7 +849,7 @@ async def moltrust_credential(
             description='JSON string of the credential to verify (required for "verify")'
         ),
     ] = "",
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
+    ctx: Context[MolTrustClient] | None = None,
 ) -> str:
     """Issue or verify a W3C Verifiable Credential.
 
@@ -921,7 +974,7 @@ async def moltrust_credits(
     offset: Annotated[
         int, Field(description='Pagination offset (default 0, for "transactions")')
     ] = 0,
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
+    ctx: Context[MolTrustClient] | None = None,
 ) -> str:
     """Manage MolTrust credits: check balance, view pricing, transfer credits, or view transaction history.
 
@@ -1051,8 +1104,8 @@ async def moltrust_credits(
 
 @mcp.tool(title="Credits: how to pay in USDC", annotations=_READ)
 async def moltrust_deposit_info(
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.DepositInfo]:
     """Get USDC deposit instructions to buy MolTrust credits.
 
     Returns the MolTrust wallet address on Base (Ethereum L2),
@@ -1080,10 +1133,12 @@ async def moltrust_deposit_info(
     for step in data.get("instructions", []):
         lines.append(f"  {step}")
 
-    return "\n".join(lines)
+    return _answer("\n".join(lines), answers.DepositInfo, data)
 
 
-@mcp.tool(title="Credits: claim a USDC deposit", annotations=_MONEY_IDEMPOTENT)
+@mcp.tool(
+    title="Credits: claim a USDC deposit", annotations=_outside(_MONEY_IDEMPOTENT)
+)
 async def moltrust_claim_deposit(
     tx_hash: Annotated[
         str, Field(description="Base blockchain transaction hash (0x...)")
@@ -1094,7 +1149,7 @@ async def moltrust_claim_deposit(
             description="Your agent's DID to credit, e.g. did:moltrust:a1b2c3d4e5f60718"
         ),
     ],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
+    ctx: Context[MolTrustClient] | None = None,
 ) -> str:
     """Claim MolTrust credits from a USDC deposit on Base.
 
@@ -1153,8 +1208,8 @@ async def moltrust_claim_deposit(
 
 @mcp.tool(title="Network statistics", annotations=_READ)
 async def moltrust_stats(
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.Statistics]:
     """Get MolTrust network statistics.
 
     Returns total registered agents, credentials issued,
@@ -1172,7 +1227,7 @@ async def moltrust_stats(
         label = key.replace("_", " ").title()
         lines.append(f"  {label}: {value}")
 
-    return "\n".join(lines)
+    return _answer("\n".join(lines), answers.Statistics, data)
 
 
 @mcp.tool(title="Credits: list your deposits", annotations=_READ)
@@ -1180,8 +1235,8 @@ async def moltrust_deposit_history(
     did: Annotated[
         str, Field(description="The agent's DID, e.g. did:moltrust:a1b2c3d4e5f60718")
     ],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.DepositHistory]:
     """Get USDC deposit history for an agent.
     Needs your MolTrust API key (X-API-Key header of the connection).
 
@@ -1207,7 +1262,8 @@ async def moltrust_deposit_history(
     deposits = data.get("deposits", [])
 
     if not deposits:
-        return f"No USDC deposits found for {did}."
+        text = f"No USDC deposits found for {did}."
+        return _answer(text, answers.DepositHistory, data)
 
     lines = [
         f"USDC Deposit History for {did}",
@@ -1221,10 +1277,10 @@ async def moltrust_deposit_history(
             f"| {d.get('claimed_at', '?')} | {d.get('basescan_url', '')}"
         )
 
-    return "\n".join(lines)
+    return _answer("\n".join(lines), answers.DepositHistory, data)
 
 
-@mcp.tool(title="Look up an ERC-8004 agent", annotations=_READ)
+@mcp.tool(title="Look up an ERC-8004 agent", annotations=_outside(_READ))
 async def moltrust_erc8004(
     action: Annotated[
         str, Field(description='One of "card", "resolve", or "well-known"')
@@ -1241,8 +1297,8 @@ async def moltrust_erc8004(
             description='On-chain ERC-8004 agent ID (required for "resolve", e.g. 21023)'
         ),
     ] = 0,
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.Erc8004]:
     """Query the ERC-8004 on-chain agent registry on Base.
 
     Resolve MolTrust agents to their on-chain ERC-8004 identity, fetch Agent Cards,
@@ -1294,7 +1350,7 @@ async def moltrust_erc8004(
                 lines.append(
                     f"  agentId {reg.get('agentId')} on {reg.get('agentRegistry', '?')}"
                 )
-        return "\n".join(lines)
+        return _answer("\n".join(lines), answers.Erc8004, data)
 
     elif action == "resolve":
         if agent_id < 1:
@@ -1353,13 +1409,14 @@ async def moltrust_erc8004(
         elif rep:
             lines.append("")
             lines.append("On-chain reputation: No feedback yet")
-        return "\n".join(lines)
+        return _answer("\n".join(lines), answers.Erc8004, data)
 
     elif action == "well-known":
         resp = await client.http.get("/.well-known/agent-registration.json")
         if resp.status_code != 200:
             raise _refused(resp)
-        return _fmt(resp.json())
+        data = resp.json()
+        return _answer(_fmt(data), answers.Erc8004, data)
 
     else:
         raise ToolError('action must be "card", "resolve", or "well-known".')
@@ -1370,11 +1427,11 @@ async def moltrust_erc8004(
 # ---------------------------------------------------------------------------
 
 
-@mcp.tool(title="Wallet trust score", annotations=_READ)
+@mcp.tool(title="Wallet trust score", annotations=_outside(_READ))
 async def moltguard_score(
     address: Annotated[str, Field(description="Base (EVM) wallet address (0x...)")],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.WalletScore]:
     """Get an agent trust score for a Base wallet address.
 
     Analyzes on-chain activity, ERC-8004 registration, USDC balance,
@@ -1404,14 +1461,14 @@ async def moltguard_score(
     for k, v in data.get("breakdown", {}).items():
         lines.append(f"  {k}: {v}")
     lines.append(f"\nData source: {data.get('_meta', {}).get('dataSource', 'unknown')}")
-    return "\n".join(lines)
+    return _answer("\n".join(lines), answers.WalletScore, data)
 
 
-@mcp.tool(title="Wallet trust report", annotations=_READ)
+@mcp.tool(title="Wallet trust report", annotations=_outside(_READ))
 async def moltguard_detail(
     address: Annotated[str, Field(description="Base (EVM) wallet address (0x...)")],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.WalletReport]:
     """Get a detailed agent trust report for a Base wallet address.
 
     Returns full scoring breakdown, wallet history from Blockscout,
@@ -1431,14 +1488,15 @@ async def moltguard_detail(
     )
     if resp.status_code != 200:
         raise _refused(resp)
-    return _fmt(resp.json())
+    data = resp.json()
+    return _answer(_fmt(data), answers.WalletReport, data)
 
 
-@mcp.tool(title="Wallet Sybil scan", annotations=_READ)
+@mcp.tool(title="Wallet Sybil scan", annotations=_outside(_READ))
 async def moltguard_sybil(
     address: Annotated[str, Field(description="Base (EVM) wallet address (0x...)")],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.SybilScan]:
     """Scan a Base wallet for Sybil indicators.
 
     Analyzes wallet age, transaction patterns, counterparty diversity,
@@ -1480,14 +1538,14 @@ async def moltguard_sybil(
         lines.append(f"  Funding source: {cluster['fundingSource']}")
         lines.append(f"  Funding amount: {cluster.get('fundingAmountEth', '?')} ETH")
         lines.append(f"  Sibling wallets: {cluster.get('siblingWallets', '?')}")
-    return "\n".join(lines)
+    return _answer("\n".join(lines), answers.SybilScan, data)
 
 
-@mcp.tool(title="Prediction market integrity check", annotations=_READ)
+@mcp.tool(title="Prediction market integrity check", annotations=_outside(_READ))
 async def moltguard_market(
     market_id: Annotated[str, Field(description="Polymarket market/condition ID")],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.MarketCheck]:
     """Check a Polymarket prediction market for integrity anomalies.
 
     Analyzes volume spikes, price-volume divergence, liquidity ratios,
@@ -1518,13 +1576,13 @@ async def moltguard_market(
         f"  24h volume: ${data['signals'].get('volumeChange24h') or 0:,.0f}",
         f"  Price-volume divergence: {data['signals']['priceVolumeDiv']}",
     ]
-    return "\n".join(lines)
+    return _answer("\n".join(lines), answers.MarketCheck, data)
 
 
-@mcp.tool(title="Prediction market anomalies", annotations=_READ)
+@mcp.tool(title="Prediction market anomalies", annotations=_outside(_READ))
 async def moltguard_feed(
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.MarketFeed]:
     """Get the top anomaly feed — markets with highest integrity concerns.
 
     Scans the top 20 active Polymarket markets by 24h volume and returns
@@ -1536,19 +1594,23 @@ async def moltguard_feed(
         raise _refused(resp)
     data = resp.json()
     lines = [f"Scanned: {data['totalScanned']} markets", ""]
+    shown = ("marketId", "marketQuestion", "anomalyScore", "riskTier")
     for m in data.get("markets", []):
-        lines.append(
-            f"  [{m['anomalyScore']}] {m.get('marketQuestion', m['marketId'])[:60]}"
-        )
+        name = m.get("marketQuestion") or m["marketId"]
+        lines.append(f"  [{m['anomalyScore']}] {name[:60]}")
+    fields = {
+        **data,
+        "markets": [{k: m.get(k) for k in shown} for m in data.get("markets", [])],
+    }
     if not data.get("markets"):
         lines.append("  No anomalies detected in top markets.")
-    return "\n".join(lines)
+    return _answer("\n".join(lines), answers.MarketFeed, fields)
 
 
-@mcp.tool(title="Wallet credential: issue (x402)", annotations=_MONEY)
+@mcp.tool(title="Wallet credential: issue (x402)", annotations=_outside(_MONEY))
 async def moltguard_credential_issue(
     address: Annotated[str, Field(description="Base (EVM) wallet address (0x...)")],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
+    ctx: Context[MolTrustClient] | None = None,
 ) -> str:
     """Issue a W3C Verifiable Credential (AgentTrustCredential) for a wallet.
 
@@ -1586,8 +1648,8 @@ async def moltguard_credential_verify(
             description="JWS compact serialization string from a MoltGuard credential"
         ),
     ],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.CredentialVerdict]:
     """Verify a MoltGuard Verifiable Credential (JWS).
 
     Checks the Ed25519 signature, the expiry and whether the DID it was issued
@@ -1613,17 +1675,19 @@ async def moltguard_credential_verify(
         raise _refused(resp)
     data = resp.json()
     if data.get("valid") is True:
-        return f"VALID credential\n\n{_fmt(data['payload'])}"
+        text = f"VALID credential\n\n{_fmt(data['payload'])}"
+        return _answer(text, answers.CredentialVerdict, data)
     reason = data.get("reason")
     if not reason:  # MoltGuard names none when the signature does not verify
-        return "INVALID — signature verification failed."
+        text = "INVALID — signature verification failed."
+        return _answer(text, answers.CredentialVerdict, data)
     text = (
         f"INVALID — {_REFUSED_CREDENTIAL.get(reason, 'refused by MoltGuard')}."
         f"\n\nreason: {reason}"
     )
     if data.get("subject_revoked"):
         text += f"\nsubject_revoked: {json.dumps(data['subject_revoked'])}"
-    return text
+    return _answer(text, answers.CredentialVerdict, data)
 
 
 # ---------------------------------------------------------------------------
@@ -1633,8 +1697,8 @@ async def moltguard_credential_verify(
 
 @mcp.tool(title="Shopping: service info", annotations=_READ)
 async def mt_shopping_info(
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.ServiceInfo]:
     """Get MT Shopping API information.
 
     Returns the MT Shopping service info including version, supported
@@ -1644,10 +1708,11 @@ async def mt_shopping_info(
     resp = await client.http.get(f"{GUARD_PREFIX}/shopping/info")
     if resp.status_code != 200:
         raise _refused(resp)
-    return _fmt(resp.json())
+    data = resp.json()
+    return _answer(_fmt(data), answers.ServiceInfo, data)
 
 
-@mcp.tool(title="Shopping: verify a purchase", annotations=_READ)
+@mcp.tool(title="Shopping: verify a purchase", annotations=_outside(_READ))
 async def mt_shopping_verify(
     credential_jws: Annotated[
         str, Field(description="JWS compact serialization of the BuyerAgentCredential")
@@ -1662,8 +1727,8 @@ async def mt_shopping_verify(
     item_description: Annotated[
         str, Field(description="Description of the item being purchased")
     ],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.Receipt]:
     """Verify a shopping transaction against a BuyerAgentCredential.
 
     Checks the credential signature, spend limits, trust score, and
@@ -1701,7 +1766,7 @@ async def mt_shopping_verify(
         lines.append(
             f"Receipt URL: {client.api_url}/guard/shopping/receipt/{data['receiptId']}"
         )
-    return "\n".join(lines)
+    return _answer("\n".join(lines), answers.Receipt, data)
 
 
 @mcp.tool(title="Shopping: issue a credential (x402)", annotations=_MONEY)
@@ -1729,7 +1794,7 @@ async def mt_shopping_issue_vc(
     validity_days: Annotated[
         int, Field(description="Number of days the credential is valid (default 30)")
     ] = 30,
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
+    ctx: Context[MolTrustClient] | None = None,
 ) -> str:
     """Issue a BuyerAgentCredential (W3C Verifiable Credential) for a shopping agent.
 
@@ -1783,8 +1848,8 @@ async def mt_shopping_issue_vc(
 
 @mcp.tool(title="Travel: service info", annotations=_READ)
 async def mt_travel_info(
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.ServiceInfo]:
     """Get MT Travel service information and available endpoints.
 
     Returns service description, supported segments, and API endpoints
@@ -1794,10 +1859,11 @@ async def mt_travel_info(
     resp = await client.http.get(f"{GUARD_PREFIX}/travel/info")
     if resp.status_code != 200:
         raise _refused(resp)
-    return _fmt(resp.json())
+    data = resp.json()
+    return _answer(_fmt(data), answers.ServiceInfo, data)
 
 
-@mcp.tool(title="Travel: verify a booking", annotations=_READ)
+@mcp.tool(title="Travel: verify a booking", annotations=_outside(_READ))
 async def mt_travel_verify(
     agent_did: Annotated[
         str, Field(description='DID of the booking agent (e.g. "did:base:0x...")')
@@ -1811,8 +1877,8 @@ async def mt_travel_verify(
     ],
     amount: Annotated[float, Field(description="Booking amount")],
     currency: Annotated[str, Field(description='Currency code (e.g. "USDC")')],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.TravelReceipt]:
     """Verify a travel booking against a TravelAgentCredential.
 
     Runs a 10-step verification pipeline: VC signature, expiry, agent DID match,
@@ -1861,7 +1927,7 @@ async def mt_travel_verify(
         lines.append(f"Trip ID: {data['tripId']}")
     if data.get("reason"):
         lines.append(f"Reason: {data['reason']}")
-    return "\n".join(lines)
+    return _answer("\n".join(lines), answers.TravelReceipt, data)
 
 
 @mcp.tool(title="Travel: issue a credential (x402)", annotations=_MONEY)
@@ -1889,7 +1955,7 @@ async def mt_travel_issue_vc(
     validity_days: Annotated[
         int, Field(description="Number of days the credential is valid (default 30)")
     ] = 30,
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
+    ctx: Context[MolTrustClient] | None = None,
 ) -> str:
     """Issue a TravelAgentCredential (W3C Verifiable Credential) for a booking agent.
 
@@ -1944,7 +2010,7 @@ async def mt_travel_issue_vc(
 # ---------------------------------------------------------------------------
 
 
-@mcp.tool(title="Skill: security audit", annotations=_FREE_WRITE_IDEMPOTENT)
+@mcp.tool(title="Skill: security audit", annotations=_outside(_FREE_WRITE_IDEMPOTENT))
 async def mt_skill_audit(
     github_url: Annotated[
         str,
@@ -1952,7 +2018,7 @@ async def mt_skill_audit(
             description="URL to the skill (GitHub repo or direct HTTPS link to SKILL.md)"
         ),
     ],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
+    ctx: Context[MolTrustClient] | None = None,
 ) -> str:
     """Audit an AI agent skill (SKILL.md) for security risks.
 
@@ -2001,8 +2067,8 @@ async def mt_skill_verify(
     skill_hash: Annotated[
         str, Field(description='Canonical skill hash (e.g. "sha256:a1b2c3...")')
     ],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.SkillVerdict]:
     """Verify an AI agent skill by its canonical SHA-256 hash.
 
     Checks if a VerifiedSkillCredential has been issued for this skill hash.
@@ -2028,11 +2094,17 @@ async def mt_skill_verify(
             f"Expires: {vc['expirationDate']}",
             f"Anchor TX: {sub.get('anchorTx', 'N/A')}",
         ]
-        return "\n".join(lines)
-    return f"NOT VERIFIED: {data.get('message', 'No credential found')}"
+        return _answer("\n".join(lines), answers.SkillVerdict, data)
+    if data.get("expired"):
+        why = "the credential has expired"
+    elif data.get("authorRevoked"):
+        why = "the DID of its author has been revoked"
+    else:
+        why = data.get("message", "No credential found")
+    return _answer(f"NOT VERIFIED: {why}", answers.SkillVerdict, data)
 
 
-@mcp.tool(title="Skill: issue a credential (x402)", annotations=_MONEY)
+@mcp.tool(title="Skill: issue a credential (x402)", annotations=_outside(_MONEY))
 async def mt_skill_issue_vc(
     author_did: Annotated[
         str, Field(description='DID of the skill author (e.g. "did:base:0x...")')
@@ -2040,7 +2112,7 @@ async def mt_skill_issue_vc(
     repository_url: Annotated[
         str, Field(description="URL to the skill repository or SKILL.md")
     ],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
+    ctx: Context[MolTrustClient] | None = None,
 ) -> str:
     """Issue a VerifiedSkillCredential for an AI agent skill.
 
@@ -2088,7 +2160,9 @@ async def mt_skill_issue_vc(
 # ---------------------------------------------------------------------------
 
 
-@mcp.tool(title="Prediction: link a wallet", annotations=_FREE_WRITE_IDEMPOTENT)
+@mcp.tool(
+    title="Prediction: link a wallet", annotations=_outside(_FREE_WRITE_IDEMPOTENT)
+)
 async def mt_prediction_link(
     address: Annotated[
         str,
@@ -2115,7 +2189,7 @@ async def mt_prediction_link(
             description="Only with did: nonce, and signature by the key registered for the DID over the second text this tool returns (purpose /prediction/wallet-link, audience api.moltrust.ch)"
         ),
     ] = None,
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
+    ctx: Context[MolTrustClient] | None = None,
 ) -> str:
     """Link a prediction market wallet and sync its track record.
 
@@ -2187,8 +2261,8 @@ async def mt_prediction_wallet(
         str,
         Field(description="Prediction market wallet address (0x-prefixed, 42 chars)"),
     ],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.PredictionWallet]:
     """Get prediction market profile and track record for a wallet.
 
     Returns the prediction score (0-100) with its breakdown (ROI, volume,
@@ -2235,7 +2309,7 @@ async def mt_prediction_wallet(
             amt = e.get("amountIn")
             amt_str = f" ${amt:,.2f}" if amt else ""
             lines.append(f"  {market[:66]} | {pos}{amt_str}")
-    return "\n".join(lines)
+    return _answer("\n".join(lines), answers.PredictionWallet, data)
 
 
 @mcp.tool(title="Prediction: leaderboard", annotations=_READ)
@@ -2243,8 +2317,8 @@ async def mt_prediction_leaderboard(
     limit: Annotated[
         int, Field(description="Number of entries to return (default 20, max 100)")
     ] = 20,
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.PredictionLeaderboard]:
     """Get the prediction market leaderboard — top wallets by prediction score.
 
     Returns wallets ranked by their composite prediction score,
@@ -2264,7 +2338,8 @@ async def mt_prediction_leaderboard(
     data = resp.json()
     entries = data.get("entries", [])
     if not entries:
-        return "No entries in the prediction leaderboard yet."
+        text = "No entries in the prediction leaderboard yet."
+        return _answer(text, answers.PredictionLeaderboard, data)
     lines = [f"Prediction Leaderboard (top {len(entries)}):", ""]
     for e in entries:
         rank = e.get("rank", "?")
@@ -2280,7 +2355,7 @@ async def mt_prediction_leaderboard(
             f"Score:{score}  "
             f"Vol:${vol:,.0f}  P&L:${pnl:+,.0f}"
         )
-    return "\n".join(lines)
+    return _answer("\n".join(lines), answers.PredictionLeaderboard, data)
 
 
 # ---------------------------------------------------------------------------
@@ -2293,8 +2368,8 @@ async def mt_salesguard_verify(
     product_id: Annotated[
         str, Field(description='Product identifier (e.g. "AIRMAX-90-WHITE-43")')
     ],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.ProductVerdict]:
     """Verify product provenance via MT Salesguard.
 
     Checks whether a product ID has a valid ProductProvenanceCredential
@@ -2331,7 +2406,7 @@ async def mt_salesguard_verify(
         lines.append(f"Registered: {data.get('registered_at', '?')}")
     else:
         lines.append(data.get("message", "No provenance record found."))
-    return "\n".join(lines)
+    return _answer("\n".join(lines), answers.ProductVerdict, data)
 
 
 @mcp.tool(title="Salesguard: verify a reseller", annotations=_READ)
@@ -2339,8 +2414,8 @@ async def mt_salesguard_reseller(
     reseller_did: Annotated[
         str, Field(description='Reseller DID (e.g. "did:web:sneakerstore.com")')
     ],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.ResellerVerdict]:
     """Verify reseller authorization via MT Salesguard.
 
     Checks whether a reseller DID has been authorized by a brand
@@ -2361,18 +2436,22 @@ async def mt_salesguard_reseller(
         f"Reseller: {data.get('reseller_did', reseller_did)}",
         f"Authorized: {data.get('authorized', False)}",
     ]
-    if data.get("authorized"):
-        brand = data.get("brand", {})
+    # One entry per brand. The single fields of the answer (`brand`, ...) are null as
+    # soon as a second brand has authorized the reseller.
+    for a in data.get("authorizations") or ([data] if data.get("authorized") else []):
+        brand = a.get("brand") or {}
         lines.append(f"Brand: {brand.get('name', '?')}")
         lines.append(f"Brand DID: {brand.get('did', '?')}")
-        lines.append(f"Reseller Name: {data.get('reseller_name', '?')}")
-        skus = data.get("authorized_skus", [])
+        lines.append(f"Reseller Name: {a.get('reseller_name', '?')}")
+        skus = a.get("authorized_skus") or []
         lines.append(f"Authorized SKUs: {', '.join(skus) if skus else 'none'}")
-        lines.append(f"Expires: {data.get('expires_at', '?')}")
-        lines.append(f"Expired: {data.get('expired', False)}")
-    else:
+        lines.append(f"Expires: {a.get('expires_at', '?')}")
+        lines.append(f"Expired: {a.get('expired', False)}")
+    if data.get("reseller_revoked"):
+        lines.append("The DID of the reseller has been revoked.")
+    if len(lines) == 2:
         lines.append(data.get("message", "No authorization record found."))
-    return "\n".join(lines)
+    return _answer("\n".join(lines), answers.ResellerVerdict, data)
 
 
 @mcp.tool(title="Salesguard: register a brand", annotations=_FREE_WRITE)
@@ -2382,7 +2461,7 @@ async def mt_salesguard_register(
     contact_email: Annotated[
         str, Field(description="Contact email for the brand (optional)")
     ] = "",
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
+    ctx: Context[MolTrustClient] | None = None,
 ) -> str:
     """Register a brand with MT Salesguard.
 
@@ -2427,7 +2506,7 @@ async def mt_salesguard_register(
 # ---------------------------------------------------------------------------
 
 
-@mcp.tool(title="Fantasy: commit a lineup", annotations=_MONEY_IDEMPOTENT)
+@mcp.tool(title="Fantasy: commit a lineup", annotations=_outside(_MONEY_IDEMPOTENT))
 async def mt_fantasy_commit(
     agent_did: Annotated[
         str, Field(description='Agent DID (e.g. "did:moltrust:a1b2c3d4e5f67890")')
@@ -2467,7 +2546,7 @@ async def mt_fantasy_commit(
     contest_type: Annotated[
         str, Field(description='Contest type (e.g. "classic", "showdown")')
     ] = "classic",
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
+    ctx: Context[MolTrustClient] | None = None,
 ) -> str:
     """Commit a fantasy lineup with a SHA-256 hash anchored on Base L2.
 
@@ -2544,8 +2623,8 @@ async def mt_fantasy_verify(
     commitment_hash: Annotated[
         str, Field(description="The 64-char SHA-256 commitment hash")
     ],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.LineupProof]:
     """Verify a fantasy lineup commitment. Public endpoint, no auth required.
 
     Returns the full lineup, timing proof (minutes before contest),
@@ -2590,7 +2669,7 @@ async def mt_fantasy_verify(
                 "",
                 f"Actual Score: {result.get('actual_score', '?')}",
                 f"Rank: {result.get('rank', '?')}",
-                f"Prize: ${result.get('prize_usd', 0):.2f}",
+                f"Prize: ${result.get('prize_usd') or 0:.2f}",
             ]
         )
     if cred:
@@ -2602,7 +2681,7 @@ async def mt_fantasy_verify(
                 f"Issuer: {cred.get('issuer', '?')}",
             ]
         )
-    return "\n".join(lines)
+    return _answer("\n".join(lines), answers.LineupProof, data)
 
 
 @mcp.tool(title="Fantasy: your lineup history", annotations=_MONEY)
@@ -2610,7 +2689,7 @@ async def mt_fantasy_history(
     did: Annotated[
         str, Field(description='Agent DID (e.g. "did:moltrust:a1b2c3d4e5f67890")')
     ],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
+    ctx: Context[MolTrustClient] | None = None,
 ) -> str:
     """Get fantasy lineup history and stats for an agent.
 
@@ -2685,19 +2764,25 @@ async def mt_create_interaction_proof(
     outcome: Annotated[
         str, Field(description="Outcome of the interaction: success or failure")
     ] = "success",
+    timestamp: Annotated[
+        str,
+        Field(
+            description="Time of the interaction, ISO 8601. The first agent leaves it out; the second passes the one the first call returned."
+        ),
+    ] = "",
     api_key: Annotated[
         str,
         Field(
             description="Optional and best left out: the key of the connection (X-API-Key) is used. An argument ends up in the conversation."
         ),
     ] = "",
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
+    ctx: Context[MolTrustClient] | None = None,
 ) -> str:
     """Create an interaction proof before issuing a SkillEndorsementCredential.
 
-    Returns evidence_hash and base_tx_hash anchored on Base L2.
-    Required before calling mt_endorse_agent. Valid for 72 hours.
-    Both agents record the same interaction, each with its own key.
+    Returns the evidence_hash mt_endorse_agent asks for. Valid for 72 hours.
+    Both agents record the same interaction, each with its own key and with
+    the same agent_a, agent_b, interaction_type, outcome and timestamp.
     Needs your MolTrust API key (X-API-Key header of the connection).
 
     Args:
@@ -2705,6 +2790,7 @@ async def mt_create_interaction_proof(
         agent_b: DID of the second agent in the interaction
         interaction_type: Type of interaction (e.g. skill_verification, purchase, prediction)
         outcome: Outcome of the interaction: success or failure
+        timestamp: Leave out on the first call; the second agent passes the one returned
         api_key: Optional; the key of the connection is used
     """
     assert ctx is not None
@@ -2712,13 +2798,16 @@ async def mt_create_interaction_proof(
     api_key = api_key or _session_api_key(ctx) or ""
     if not api_key:
         raise ToolError(_no_key_message())
-    from datetime import datetime, timezone
+    from datetime import UTC, datetime
 
+    # The hash covers the timestamp. Taken anew in every call, it kept two agents
+    # from ever recording the same interaction, and so from any endorsement.
+    timestamp = timestamp or datetime.now(UTC).isoformat()
     payload = {
         "type": interaction_type,
         "agent_a": agent_a,
         "agent_b": agent_b,
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": timestamp,
         "outcome": outcome,
     }
     resp = await client.http.post(
@@ -2732,13 +2821,19 @@ async def mt_create_interaction_proof(
         "Interaction Proof Created",
         "",
         f"Evidence Hash: {data.get('evidence_hash', '?')}",
-        f"Base Tx Hash: {data.get('base_tx_hash', '?')}",
-        f"Anchored At: {data.get('anchored_at', '?')}",
+        f"Timestamp: {timestamp}",
         f"Valid Until: {data.get('valid_for_endorsement_until', '?')}",
         f"Agent DID: {data.get('agent_did', '?')}",
+        f"Recorded by both agents: {'Yes' if data.get('mutual') else 'No'}",
         "",
-        "Use evidence_hash and anchored_at with mt_endorse_agent.",
     ]
+    if not data.get("mutual"):
+        lines.append(
+            "The other agent now makes the same call with its own key and this timestamp."
+        )
+    lines.append(
+        "Once both have, call mt_endorse_agent with the evidence hash and the timestamp."
+    )
     return "\n".join(lines)
 
 
@@ -2775,7 +2870,7 @@ async def mt_endorse_agent(
             description="Optional and best left out: the key of the connection (X-API-Key) is used. An argument ends up in the conversation."
         ),
     ] = "",
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
+    ctx: Context[MolTrustClient] | None = None,
 ) -> str:
     """Issue a W3C SkillEndorsementCredential for another agent.
 
@@ -2843,8 +2938,8 @@ async def mt_get_trust_score(
             description='DID of the agent to score (e.g. "did:moltrust:a1b2c3d4e5f67890")'
         ),
     ],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.TrustScore]:
     """Get the Swarm Intelligence Trust Score for an agent (Phase 2).
 
     Score combines direct endorsements, propagated trust from endorsers,
@@ -2907,7 +3002,7 @@ async def mt_get_trust_score(
             f"Cache Valid Until: {data.get('cache_valid_until', '?')}",
         ]
     lines.extend(_watch_hint_lines(resp))
-    return "\n".join(lines)
+    return _answer("\n".join(lines), answers.TrustScore, data)
 
 
 @mcp.tool(title="Trust graph of an agent", annotations=_READ)
@@ -2918,8 +3013,8 @@ async def mt_get_swarm_graph(
             description="DID of the agent to get graph for, e.g. did:moltrust:a1b2c3d4e5f60718"
         ),
     ],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.TrustGraph]:
     """Get the trust propagation graph for an agent (2 hops).
 
     Returns nodes (agents with scores) and edges (endorsements) showing
@@ -2956,13 +3051,13 @@ async def mt_get_swarm_graph(
             lines.append(
                 f"  {edge['from']} → {edge['to']} ({edge.get('vertical', '?')})"
             )
-    return "\n".join(lines)
+    return _answer("\n".join(lines), answers.TrustGraph, data)
 
 
 @mcp.tool(title="Trust network statistics", annotations=_READ)
 async def mt_get_swarm_stats(
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.TrustNetwork]:
     """Get global Swarm Intelligence statistics.
 
     Returns total agents, endorsements, seed agents, average trust score,
@@ -2992,7 +3087,7 @@ async def mt_get_swarm_stats(
         lines.append("Top Trusted:")
         for t in top:
             lines.append(f"  {t['did']} — {t['score']}")
-    return "\n".join(lines)
+    return _answer("\n".join(lines), answers.TrustNetwork, data)
 
 
 # ---------------------------------------------------------------------------
@@ -3008,8 +3103,8 @@ async def mt_get_badge(
             description="The DID of the agent to check, e.g. did:moltrust:a1b2c3d4e5f60718"
         ),
     ],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.Badge]:
     """Get the Verified by MolTrust badge status for an agent.
 
     Returns badge tier, trust score, grade, issue/expiry dates,
@@ -3033,7 +3128,7 @@ async def mt_get_badge(
         default_reason="the agent's trust score is withheld, so no tier can be issued",
     )
     if withheld:
-        return "\n".join(
+        text = "\n".join(
             [
                 *withheld,
                 "",
@@ -3041,8 +3136,9 @@ async def mt_get_badge(
                 f"Verify: {data.get('verify_url')}",
             ]
         )
+        return _answer(text, answers.Badge, data)
     if not data.get("verified"):
-        return (
+        text = (
             f"Badge Status: Not Verified\n\n"
             f"DID: {data.get('did')}\n"
             f"Trust Score: {data.get('trust_score', 'N/A')}\n"
@@ -3050,7 +3146,8 @@ async def mt_get_badge(
             f"Badge URL: {data.get('badge_url')}\n"
             f"Verify: {data.get('verify_url')}"
         )
-    return (
+        return _answer(text, answers.Badge, data)
+    text = (
         f"Badge Status: {data.get('tier', '').capitalize()} ✓\n\n"
         f"DID: {data.get('did')}\n"
         f"Tier: {data.get('tier')}\n"
@@ -3063,6 +3160,7 @@ async def mt_get_badge(
         f"Verify: {data.get('verify_url')}\n\n"
         f"Embed: [![Verified by MolTrust]({data.get('badge_url')})]({data.get('verify_url')})"
     )
+    return _answer(text, answers.Badge, data)
 
 
 @mcp.tool(title="Badge: yes or no", annotations=_READ)
@@ -3073,8 +3171,8 @@ async def mt_check_badge(
             description="The DID of the agent to check, e.g. did:moltrust:a1b2c3d4e5f60718"
         ),
     ],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.BadgeCheck]:
     """Quick check: is this agent badge-verified by MolTrust?
 
     Answers yes with the tier, no, or withheld when the agent has too few
@@ -3098,12 +3196,14 @@ async def mt_check_badge(
         default_reason="the agent's trust score is withheld, so no tier can be issued",
     )
     if withheld:
-        return "\n".join(withheld)
+        return _answer(
+            "\n".join(withheld), answers.BadgeCheck, {**data, "verified": None}
+        )
     # `verified` alone says that the DID is registered and not revoked. A badge
     # needs a tier as well.
-    if data.get("verified") and data.get("tier") not in (None, "", "none"):
-        return f"Verified: YES\nTier: {data['tier']}"
-    return "Verified: NO"
+    badge = bool(data.get("verified")) and data.get("tier") not in (None, "", "none")
+    text = f"Verified: YES\nTier: {data['tier']}" if badge else "Verified: NO"
+    return _answer(text, answers.BadgeCheck, {**data, "verified": badge})
 
 
 # ---------------------------------------------------------------------------
@@ -3111,7 +3211,7 @@ async def mt_check_badge(
 # ---------------------------------------------------------------------------
 
 
-@mcp.tool(title="Music: issue a credential", annotations=_MONEY)
+@mcp.tool(title="Music: issue a credential", annotations=_outside(_MONEY))
 async def mt_issue_music_credential(
     agent_did: Annotated[
         str, Field(description='DID of the agent/creator (e.g. "did:moltrust:abc123")')
@@ -3132,7 +3232,7 @@ async def mt_issue_music_credential(
         str, Field(description='Optional genre (e.g. "ambient", "jazz", "classical")')
     ] = "",
     isrc: Annotated[str, Field(description="Optional ISRC code (ISO 3901)")] = "",
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
+    ctx: Context[MolTrustClient] | None = None,
 ) -> str:
     """Issue a VerifiedMusicCredential for an AI-generated music track.
 
@@ -3190,8 +3290,8 @@ async def mt_issue_music_credential(
 @mcp.tool(title="Music: verify a credential", annotations=_READ)
 async def mt_verify_music_credential(
     credential_id: Annotated[str, Field(description="UUID of the music credential")],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.MusicVerdict]:
     """Verify a VerifiedMusicCredential by its ID.
 
     Checks whether a music credential is valid (not revoked),
@@ -3228,14 +3328,14 @@ async def mt_verify_music_credential(
             f"Anchor TX: {anchor.get('anchorTx', 'N/A')}",
         ]
     )
-    return "\n".join(lines)
+    return _answer("\n".join(lines), answers.MusicVerdict, data)
 
 
 @mcp.tool(title="Music: provenance of a track", annotations=_READ)
 async def mt_get_track_provenance(
     credential_id: Annotated[str, Field(description="UUID of the music credential")],
-    ctx: Context[ServerSession, MolTrustClient] | None = None,
-) -> str:
+    ctx: Context[MolTrustClient] | None = None,
+) -> Annotated[CallToolResult, answers.MusicProvenance]:
     """Get full provenance details for a music credential.
 
     Returns the complete VerifiedMusicCredential including track
@@ -3278,7 +3378,7 @@ async def mt_get_track_provenance(
         f"Anchor Block: {anchor.get('anchorBlock', 'pending')}",
         f"Calldata: {anchor.get('calldata')}",
     ]
-    return "\n".join(lines)
+    return _answer("\n".join(lines), answers.MusicProvenance, data)
 
 
 # ---------------------------------------------------------------------------

@@ -49,6 +49,28 @@ IDEMPOTENT = {
     "mt_skill_audit",
 }
 
+# Reaches beyond MolTrust's own records (`openWorldHint`). Read from the code of
+# the route on 2026-12-26: app/main.py in moltrust-api, src/services in moltguard.
+OPEN_WORLD = {
+    "moltrust_register",            # anchors the DID on Base
+    "moltrust_rate",                # posts ERC-8004 feedback on Base
+    "moltrust_claim_deposit",       # reads the USDC transfer from Base
+    "moltrust_erc8004",             # reads the ERC-8004 registries on Base
+    "moltguard_score",              # wallet history from Base
+    "moltguard_detail",             # the same
+    "moltguard_sybil",              # the same, and that of the funder
+    "moltguard_market",             # Polymarket
+    "moltguard_feed",               # Polymarket
+    "moltguard_credential_issue",   # scores the wallet first
+    "mt_shopping_verify",           # scores the wallet of the agent
+    "mt_travel_verify",             # the same
+    "mt_skill_audit",               # fetches the skill from GitHub
+    "mt_skill_issue_vc",            # the same
+    "mt_prediction_link",           # reads the trades from Polymarket
+    "mt_fantasy_commit",            # anchors on Base
+    "mt_issue_music_credential",    # anchors on Base
+}
+
 
 @pytest.fixture(scope="module")
 async def tools():
@@ -63,7 +85,7 @@ async def test_every_tool_is_classified(tools):
 
 
 async def test_every_tool_carries_annotations(tools):
-    bare = [t.name for t in tools if t.annotations is None or t.annotations.readOnlyHint is None]
+    bare = [t.name for t in tools if t.annotations is None or t.annotations.read_only_hint is None]
     assert bare == []
 
 
@@ -73,24 +95,29 @@ async def test_annotations_match_the_classification(tools):
         a = t.annotations
         if t.name in MONEY or t.name in FREE_WRITE:
             want = (False, t.name in MONEY, t.name in IDEMPOTENT)
-            got = (a.readOnlyHint, a.destructiveHint, a.idempotentHint)
+            got = (a.read_only_hint, a.destructive_hint, a.idempotent_hint)
         else:
-            want, got = True, a.readOnlyHint
+            want, got = True, a.read_only_hint
         if got != want:
             wrong.append((t.name, got, want))
     assert wrong == []
 
 
 async def test_only_money_tools_are_destructive(tools):
-    destructive = {t.name for t in tools if t.annotations.destructiveHint}
+    destructive = {t.name for t in tools if t.annotations.destructive_hint}
     assert destructive == MONEY
+
+
+async def test_open_world_names_the_tools_that_reach_outside(tools):
+    assert [t.name for t in tools if t.annotations.open_world_hint is None] == []
+    assert {t.name for t in tools if t.annotations.open_world_hint} == OPEN_WORLD
 
 
 async def test_every_parameter_has_a_description(tools):
     bare = [
         (t.name, p)
         for t in tools
-        for p, schema in t.inputSchema.get("properties", {}).items()
+        for p, schema in t.input_schema.get("properties", {}).items()
         if not (schema.get("description") or "").strip()
     ]
     assert bare == []

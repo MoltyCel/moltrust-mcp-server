@@ -1,5 +1,29 @@
 import pytest
-from mcp.server.fastmcp.exceptions import ToolError
+from mcp.server.mcpserver.exceptions import ToolError
+
+from moltrust_mcp_server.server import mcp
+
+
+class _Tool:
+    """A registered tool whose `fn` returns the text of the answer. The fields
+    next to the text are tested in test_structured_answers.py."""
+
+    def __init__(self, tool):
+        self._tool = tool
+        self.description = tool.description
+        self.run = tool.run
+
+    async def fn(self, **kwargs) -> str:
+        answer = await self._tool.fn(**kwargs)
+        return answer if isinstance(answer, str) else answer.content[0].text
+
+
+class _Tools:
+    def __getitem__(self, name: str) -> _Tool:
+        return _Tool(mcp._tool_manager._tools[name])
+
+
+TOOLS = _Tools()
 
 
 async def refusal(call) -> str:

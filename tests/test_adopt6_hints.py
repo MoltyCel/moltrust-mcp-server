@@ -20,7 +20,7 @@ from moltrust_mcp_server.server import (
     mcp,
 )
 
-from .conftest import refusal
+from .conftest import TOOLS, refusal
 
 DID = "did:moltrust:a1b2c3d4e5f60718"
 WALLET = "0x1234567890abcdef1234567890abcdef12345678"
@@ -52,7 +52,7 @@ def ctx_for(client, api_key="mt_test_key"):
 
 
 def tool(name):
-    return mcp._tool_manager._tools[name]
+    return TOOLS[name]
 
 
 VERIFIED = {"did": DID, "verified": True, "withheld": False}

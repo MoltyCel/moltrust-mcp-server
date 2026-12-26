@@ -20,6 +20,7 @@ import pytest
 
 import moltrust_mcp_server.server as server
 
+from .conftest import TOOLS
 from .test_server import make_ctx, make_response, mock_client  # noqa: F401
 
 DID = "did:moltrust:157224190be24072"
@@ -36,7 +37,7 @@ async def verify(client, trust: dict) -> str:
         ),
     }
     client.http.get = AsyncMock(side_effect=lambda path, **kw: answers[path])
-    tool = server.mcp._tool_manager._tools["moltrust_verify"].fn
+    tool = TOOLS["moltrust_verify"].fn
     return await tool(did=DID, ctx=make_ctx(client))
 
 

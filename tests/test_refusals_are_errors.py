@@ -3,7 +3,7 @@
 Until 2026-12-25 the tools returned `Error 401: ...` as ordinary text. MCP marks
 a failed call with `isError`, and that was false, so a client that reads the mark
 and not the prose took the refusal for the answer (ops FIX-MCP-ISERROR-1223).
-FastMCP sets the mark only when the tool raises.
+The library sets the mark only when the tool raises.
 
 Every tool is called through a real MCP client session, once per status the API
 can refuse with. A new tool has to be added to CALLS: the first test fails until
@@ -16,7 +16,7 @@ import json
 
 import httpx
 import pytest
-from mcp.shared.memory import create_connected_server_and_client_session
+from mcp import Client
 
 from moltrust_mcp_server import server
 from moltrust_mcp_server.server import mcp
@@ -176,11 +176,11 @@ def api(monkeypatch):
 
 async def ask(session, name, args):
     result = await session.call_tool(name, args)
-    return result.isError, "\n".join(c.text for c in result.content)
+    return result.is_error, "\n".join(c.text for c in result.content)
 
 
 async def ask_once(name, args):
-    async with create_connected_server_and_client_session(mcp) as session:
+    async with Client(mcp) as session:
         return await ask(session, name, args)
 
 
@@ -199,7 +199,7 @@ async def test_every_tool_is_called_here():
 )
 async def test_a_refused_call_is_an_error_with_a_next_step(api, name, args):
     wrong = []
-    async with create_connected_server_and_client_session(mcp) as session:
+    async with Client(mcp) as session:
         for status in STATUSES:
             api.status, api.body = status, {"detail": REASON}
             api.seen.clear()
@@ -297,7 +297,7 @@ async def test_an_unusable_argument_is_an_error_that_names_it(api, name, args, s
 
 async def test_a_malformed_did_is_an_error_in_every_tool_that_takes_one(api):
     wrong = []
-    async with create_connected_server_and_client_session(mcp) as session:
+    async with Client(mcp) as session:
         for name, sets in CALLS.items():
             for args in sets:
                 if "did" not in args:
