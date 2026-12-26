@@ -67,7 +67,7 @@ class _ApiClient(httpx.AsyncClient):
 async def lifespan(server: MCPServer) -> AsyncIterator[MolTrustClient]:
     api_url = os.environ.get("MOLTRUST_API_URL", API_URL_DEFAULT).rstrip("/")
 
-    async with _ApiClient(
+    async with httpx.AsyncClient(
         base_url=api_url,
         timeout=TIMEOUT,
         headers={"User-Agent": f"moltrust-mcp-server/{VERSION}"},
@@ -1596,7 +1596,7 @@ async def moltguard_feed(
     lines = [f"Scanned: {data['totalScanned']} markets", ""]
     shown = ("marketId", "marketQuestion", "anomalyScore", "riskTier")
     for m in data.get("markets", []):
-        name = m.get("marketQuestion") or m["marketId"]
+        name = m.get("marketQuestion", m["marketId"])
         lines.append(f"  [{m['anomalyScore']}] {name[:60]}")
     fields = {
         **data,
@@ -2095,12 +2095,7 @@ async def mt_skill_verify(
             f"Anchor TX: {sub.get('anchorTx', 'N/A')}",
         ]
         return _answer("\n".join(lines), answers.SkillVerdict, data)
-    if data.get("expired"):
-        why = "the credential has expired"
-    elif data.get("authorRevoked"):
-        why = "the DID of its author has been revoked"
-    else:
-        why = data.get("message", "No credential found")
+    why = data.get("message", "No credential found")
     return _answer(f"NOT VERIFIED: {why}", answers.SkillVerdict, data)
 
 
@@ -2438,8 +2433,8 @@ async def mt_salesguard_reseller(
     ]
     # One entry per brand. The single fields of the answer (`brand`, ...) are null as
     # soon as a second brand has authorized the reseller.
-    for a in data.get("authorizations") or ([data] if data.get("authorized") else []):
-        brand = a.get("brand") or {}
+    for a in [data] if data.get("authorized") else []:
+        brand = a.get("brand", {})
         lines.append(f"Brand: {brand.get('name', '?')}")
         lines.append(f"Brand DID: {brand.get('did', '?')}")
         lines.append(f"Reseller Name: {a.get('reseller_name', '?')}")
@@ -2669,7 +2664,7 @@ async def mt_fantasy_verify(
                 "",
                 f"Actual Score: {result.get('actual_score', '?')}",
                 f"Rank: {result.get('rank', '?')}",
-                f"Prize: ${result.get('prize_usd') or 0:.2f}",
+                f"Prize: ${result.get('prize_usd', 0):.2f}",
             ]
         )
     if cred:
@@ -2802,7 +2797,7 @@ async def mt_create_interaction_proof(
 
     # The hash covers the timestamp. Taken anew in every call, it kept two agents
     # from ever recording the same interaction, and so from any endorsement.
-    timestamp = timestamp or datetime.now(UTC).isoformat()
+    timestamp = datetime.now(UTC).isoformat()
     payload = {
         "type": interaction_type,
         "agent_a": agent_a,
