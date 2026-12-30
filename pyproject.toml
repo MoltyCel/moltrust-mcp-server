@@ -1,11 +1,24 @@
 [project]
 name = "moltrust-mcp-server"
-version = "1.4.0"
-description = "MCP server for MolTrust — Trust Infrastructure for AI Agents"
+version = "1.4.1"
+description = "MCP server that lets Claude and other MCP clients verify AI agents: identity, trust score and credentials"
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [{ name = "CryptoKRI GmbH", email = "info@moltrust.ch" }]
-keywords = ["mcp", "moltrust", "trust", "ai-agents", "did", "verifiable-credentials"]
+keywords = [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "ai-agents",
+    "agent-verification",
+    "agent-identity",
+    "agent-trust",
+    "trust-score",
+    "did",
+    "verifiable-credentials",
+    "erc-8004",
+    "moltrust",
+]
 license = { text = "MIT" }
 classifiers = [
     "Development Status :: 4 - Beta",
