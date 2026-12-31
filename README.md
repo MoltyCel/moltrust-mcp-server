@@ -1,13 +1,25 @@
 <!-- mcp-name: io.github.MoltyCel/moltrust-mcp-server -->
-# MolTrust MCP Server
+# MolTrust MCP server: let your assistant check an agent before it deals with it
+
+Your MCP client can look up an agent's identity, trust score and credentials before it works with that agent.
+
+```bash
+claude mcp add moltrust -- uvx moltrust-mcp-server
+```
+
+Any other MCP client takes the same command:
+
+```json
+{ "mcpServers": { "moltrust": { "command": "uvx", "args": ["moltrust-mcp-server"] } } }
+```
+
+On the first tool call the local server registers a DID for your installation and stores its key in `~/.moltrust/`; set `MOLTRUST_NO_AUTO_REGISTER=1` to turn that off.
 
 [![PyPI](https://img.shields.io/pypi/v/moltrust-mcp-server)](https://pypi.org/project/moltrust-mcp-server/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Glama](https://img.shields.io/badge/Glama-listed-blue)](https://glama.ai/mcp/servers/@MoltyCel/moltrust-mcp-server)
 
-MCP server for [MolTrust](https://moltrust.ch) — Trust Infrastructure for AI Agents.
-
-Tools across 14 areas: identity and credentials, on-chain trust scoring, mandate conformance, swarm intelligence, verified badges, autonomous commerce, booking trust, agent skill verification, prediction market track records, fantasy lineup commitments, music provenance, brand and reseller provenance, Amazon Ads verdicts, and leak canaries — all through the [Model Context Protocol](https://modelcontextprotocol.io). The pip package carries 46 tools. The hosted endpoint `https://api.moltrust.ch/mcp` serves these and the MolCheck verifier, Amazon Ads and leak canary tools, which run only there.
+Tools across 13 areas: identity and credentials, on-chain trust scoring, swarm intelligence, verified badges, autonomous commerce, booking trust, agent skill verification, prediction market track records, fantasy lineup commitments, music provenance, brand and reseller provenance, Amazon Ads verdicts, and leak canaries — all through the [Model Context Protocol](https://modelcontextprotocol.io). The pip package carries 46 tools. The hosted endpoint `https://api.moltrust.ch/mcp` serves these and the MolCheck verifier, Amazon Ads and leak canary tools, which run only there.
 
 ## Tools
 

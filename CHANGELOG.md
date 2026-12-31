@@ -1,5 +1,9 @@
 # Changelog — moltrust-mcp-server
 
+## 1.4.1
+
+- New package description, keywords and readme opening. No change in behaviour.
+
 ## 1.4.0
 
 The server runs on version 2 of the `mcp` library and speaks MCP 2026-07-28.
