@@ -122,23 +122,67 @@ jobs:
           path: dist
           if-no-files-found: error
 
+  # One job for both registries: it holds id-token: write, so it waits in the
+  # environment, and Lars is asked once. The registry entry sat at 0.7.0 while
+  # PyPI was at 1.2.2, because nothing published it, so it follows the upload.
+  # If a registry step fails, "Re-run failed jobs" asks for approval again,
+  # skips the files PyPI already has and repeats the registry entry.
   publish:
     name: publish (trusted publishing)
     needs: check
     if: needs.check.outputs.publish == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     environment: pypi
     permissions:
       contents: read
       id-token: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: server.json names the approved version
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          srv=$(python3 -c "import json;print(json.load(open('server.json'))['version'])")
+          [ "$VERSION" = "$srv" ] || { echo "::error::server.json $srv != $VERSION"; exit 1; }
+
+      # Pinned by checksum: this binary runs in the job that may publish to PyPI.
+      - name: Install mcp-publisher
+        run: |
+          curl -fsSL -o /tmp/mcp-publisher.tar.gz \
+            "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.69/mcp-publisher_linux_amd64.tar.gz"
+          echo "f750aaa8036cc1073286149f22e1d45a11bbc06b6854b64486d812d24e4217be  /tmp/mcp-publisher.tar.gz" | sha256sum -c -
+          sudo tar xzf /tmp/mcp-publisher.tar.gz -C /usr/local/bin mcp-publisher
+
+      - name: Validate the record before anything is published
+        run: mcp-publisher validate
+
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: dist
           path: dist
 
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1, v1.14.3
+        with:
+          skip-existing: true # only for a re-run; the check refuses a version that exists
+
+      - name: Publish to the MCP registry
+        run: |
+          mcp-publisher login github-oidc
+          mcp-publisher publish
+
+      - name: Confirm the registry actually took it
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          sleep 10
+          got=$(curl -fsS "https://registry.modelcontextprotocol.io/v0/servers?search=moltrust-mcp-server" \
+                | python3 -c "import json,sys;v=[s['server']['version'] for s in json.load(sys.stdin)['servers']];print(max(v) if v else '')")
+          echo "registry now reports: $got"
+          [ "$got" = "$VERSION" ] || { echo "::error::registry shows $got, expected $VERSION"; exit 1; }
 
   tag:
     name: set the tag
@@ -172,49 +216,3 @@ jobs:
           name: "moltrust-mcp-server"
           version: ${{ needs.check.outputs.version }}
           entry: "moltrust_mcp_server"
-
-  mcp-registry:
-    # The registry entry sat at 0.7.0 while PyPI was at 1.2.2, because nothing
-    # published it. So it follows the upload in the same run, under the same
-    # approval. If only this job fails, "Re-run failed jobs" repeats it.
-    needs: [check, publish]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      id-token: write # GitHub OIDC for the registry; PyPI trusts the environment only
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: server.json names the approved version
-        env:
-          VERSION: ${{ needs.check.outputs.version }}
-        run: |
-          srv=$(python3 -c "import json;print(json.load(open('server.json'))['version'])")
-          [ "$VERSION" = "$srv" ] || { echo "::error::server.json $srv != $VERSION"; exit 1; }
-
-      - name: Install mcp-publisher
-        run: |
-          curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" \
-            | tar xz mcp-publisher
-          sudo mv mcp-publisher /usr/local/bin/
-
-      - name: Validate the record before sending it
-        run: mcp-publisher validate
-
-      - name: Publish
-        run: |
-          mcp-publisher login github-oidc
-          mcp-publisher publish
-
-      - name: Confirm the registry actually took it
-        env:
-          VERSION: ${{ needs.check.outputs.version }}
-        run: |
-          sleep 10
-          got=$(curl -fsS "https://registry.modelcontextprotocol.io/v0/servers?search=moltrust-mcp-server" \
-                | python3 -c "import json,sys;v=[s['server']['version'] for s in json.load(sys.stdin)['servers']];print(max(v) if v else '')")
-          echo "registry now reports: $got"
-          [ "$got" = "$VERSION" ] || { echo "::error::registry shows $got, expected $VERSION"; exit 1; }
