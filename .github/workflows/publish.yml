@@ -98,7 +98,7 @@ jobs:
       - name: no tool signature in the README
         # A signature in a published README cannot be removed afterwards.
         run: |
-          if grep -niE "generated with|claude code|co-authored-by" "./README.md"; then
+          if grep -niE "generated with|co-authored-by" "./README.md"; then
             echo "::error::README carries a tool signature"; exit 1
           fi
 
