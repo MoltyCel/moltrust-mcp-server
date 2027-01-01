@@ -1573,7 +1573,7 @@ async def moltguard_market(
         "",
         "Signals:",
         f"  Volume spike: {data['signals']['volumeSpike']}",
-        f"  24h volume: ${data['signals'].get('volumeChange24h') or 0:,.0f}",
+        f"  24h volume: {data['signals'].get('volumeChange24h') or 0:,.0f} shares",
         f"  Price-volume divergence: {data['signals']['priceVolumeDiv']}",
     ]
     return _answer("\n".join(lines), answers.MarketCheck, data)

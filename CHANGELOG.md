@@ -1,5 +1,11 @@
 # Changelog — moltrust-mcp-server
 
+## 1.4.2
+
+- `moltguard_market` names the 24h volume in shares. Until now the text put a dollar
+  sign in front of it, but Polymarket counts volume in shares, and a share costs less
+  than a dollar. The field `volumeChange24h` keeps its name and its value.
+
 ## 1.4.1
 
 - New package description, keywords and readme opening. No change in behaviour.
