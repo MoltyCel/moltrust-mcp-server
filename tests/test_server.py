@@ -619,6 +619,10 @@ class TestMoltguardMarket:
         )
         assert "42" in result
         assert "Will X happen?" in result
+        # Polymarket counts volume in shares. A share costs less than a dollar, so the
+        # number with a dollar sign overstated the money by about three times.
+        assert "24h volume: 150,000 shares\n" in result
+        assert "$" not in result
 
 
 class TestMoltguardFeed:
